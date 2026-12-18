@@ -4,8 +4,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 (async()=>{
- const ext=path.resolve(__dirname,'..'),profile=path.resolve(__dirname,'../../.test-chrome');
- await fs.rm(profile,{recursive:true,force:true});
+ const ext=path.resolve(__dirname,'..'),profile=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'rc-chrome-'));
  const ctx=await chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,ignoreDefaultArgs:['--disable-extensions'],viewport:{width:1365,height:940},args:['--no-sandbox','--disable-extensions-except='+ext,'--load-extension='+ext]});
  try{
  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker',{timeout:15000});
@@ -24,23 +23,45 @@ const fs=require('node:fs/promises');
       return new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json','x-ratelimit-remaining':'99','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+3600)}});
    };
  });
- await ctx.route('https://github.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="user-login" content="demo"><title>GitHub fixture</title><h1>GitHub test fixture</h1>'}));
+ await ctx.route('https://github.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="user-login" content="demo"><title>GitHub fixture</title><style>body{margin:0;font:14px/1.5 system-ui}main{max-width:644px;margin:32px auto}</style><header>GitHub fixture</header><main><div id="dashboard"><h1 hidden>Dashboard</h1><div class="news"><p>Native dashboard</p></div></div></main><aside>Sidebar</aside>'}));
  const page=ctx.pages()[0]||await ctx.newPage();
- await page.goto('https://github.com/?repocurrent=1');
+ await page.goto('https://github.com/');
  const cdp=await ctx.newCDPSession(page);
  const root=async()=>{const {root}=await cdp.send('DOM.getDocument',{depth:-1,pierce:true});function walk(n){if(n.attributes?.includes('repocurrent-root'))return n.shadowRoots?.[0];for(const k of [...(n.children||[]),...(n.shadowRoots||[])]){const result=walk(k);if(result)return result;}}return walk(root);};
  async function query(sel){const r=await root();if(!r)return 0;return (await cdp.send('DOM.querySelector',{nodeId:r.nodeId,selector:sel})).nodeId;}
  async function wait(sel){for(let i=0;i<150;i++){const nodeId=await query(sel);if(nodeId)return nodeId;await new Promise(r=>setTimeout(r,100));}throw Error('Missing '+sel);}
  async function click(sel){const id=await wait(sel);const {model}=await cdp.send('DOM.getBoxModel',{nodeId:id});const q=model.border;await page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);}
  async function html(sel){const nodeId=await wait(sel);return (await cdp.send('DOM.getOuterHTML',{nodeId})).outerHTML;}
- await wait('.repo-card');assert.match(await html('.profile-user-text'),/@demo/);
- let initial=await html('.feed');assert.match(initial,/repo-title/);assert.doesNotMatch(initial,/favorite-cli<\/a>/);
- await page.screenshot({path:path.resolve(__dirname,'../../repocurrent-preview.png')});
- await click('.repo-card:first-child .react-btn:nth-child(2)');await wait('.react-btn.selected');
- await click('.nav-btn:last-child');await new Promise(r=>setTimeout(r,450));assert.match(await html('.feed'),/Saved to your collection/);
- await click('.nav-btn:first-child');await wait('.repo-card');await click('.repo-card:first-child .react-btn:first-child');await wait('.react-btn.selected');
- await click('.repo-card:first-child .react-btn:last-child');await wait('.toast:not([hidden])');
- await click('.close-btn');await wait('.panel[hidden]');await click('.launcher');await wait('.repo-card');
- console.log('MV3 integration OK: launch, mocked personalized feed, save, saved tab, feedback, hide, close, reopen');
+ await wait('.repo-card');
+ assert.equal(await page.locator('#dashboard > #repocurrent-root').count(),1);
+ assert.equal(await page.locator('.news').isVisible(),false);
+ assert.equal(await page.locator('header').isVisible(),true);
+ assert.equal(await page.locator('aside').isVisible(),true);
+ assert.match(await html('.profile'),/@demo/);
+ assert.doesNotMatch(await html('.feed'),/favorite-cli/);
+ await click('.repo-card:first-child .saved');
+ await wait('.saved[aria-pressed=true]');
+ await click('[data-view=saved]');
+ await wait('.repo-card');
+ assert.match(await html('.feed'),/Saved to your collection/);
+ await click('[data-view=dashboard]');
+ assert.equal(await page.locator('.news').isVisible(),true);
+ await click('[data-view=for-you]');
+ await wait('.repo-card');
+ await click('.repo-card:first-child .liked');
+ await wait('.liked[aria-pressed=true]');
+ await click('.repo-card:first-child .hidden');
+ await wait('.toast:not([hidden]) .undo');
+ await click('.undo');
+ await wait('.repo-card:nth-child(12)');
+ await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+ await wait('.repo-card:nth-child(13)');
+ await page.evaluate(()=>{history.pushState({},'', '/demo/some-repo');document.dispatchEvent(new Event('turbo:load'));});
+ await page.locator('#repocurrent-root').waitFor({state:'detached'});
+ assert.equal(await page.locator('.news').isVisible(),true);
+ await page.evaluate(()=>{history.pushState({},'', '/');document.dispatchEvent(new Event('turbo:load'));});
+ await wait('.repo-card');
+ assert.equal(await page.locator('#repocurrent-root').count(),1);
+ console.log('MV3 integration OK: inline mounting, saving, dashboard, feedback, undo, scrolling and navigation');
  }finally{await ctx.close();await fs.rm(profile,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
