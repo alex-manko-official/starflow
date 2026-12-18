@@ -2,7 +2,7 @@
 importScripts('recommender.js');
 const E=RepoEngine, DAY=864e5, HOUR=36e5, API='https://api.github.com';
 const DEFAULT={username:'',topics:[],collaborative:true,visits:false};
-const fresh=()=>({version:1,settings:{...DEFAULT},feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{},sourceLanguage:'en'});
+const fresh=()=>({version:1,settings:{...DEFAULT},feedHistory:[],lastDiscovery:0,feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{},sourceLanguage:'en'});
 let data, queue=Promise.resolve();
 const get=async()=>{if(!data){let stored=(await chrome.storage.local.get('rcState')).rcState;data=stored?.version===1?{...fresh(),...stored,settings:{...DEFAULT,...stored.settings}}:fresh();
     // Refresh cached source labels once after upgrading from the previous language.
@@ -33,6 +33,7 @@ async function api(path,params={},headers={}){
 }
 function resetProfile({clearFeedback=true}={}){
   data.profile={stars:[],own:[],time:0};data.pool={};data.queries={};data.collabTime=0;data.needsExpand=true;data.seenVisits={};data.notices=[];
+  data.feedHistory=[];data.lastDiscovery=0;
   if(clearFeedback)data.feedback={};
 }
 function recommendationProfile(){return E.profile(data.profile.stars,data.profile.own,data.feedback,data.settings.topics);}
@@ -74,7 +75,11 @@ async function expand(p,mode,language,maxPages){
   while(attempts<maxPages){
     const choices=specs.map(s=>({...s,k:s.q+'|'+s.sort})).filter(s=>!data.queries[s.k]?.done);
     if(!choices.length)break;
-    choices.sort((a,b)=>(data.queries[a.k]?.page||0)-(data.queries[b.k]?.page||0));
+    // Rotate tied searches within a source type, preserving topic priority.
+    const priority=s=>s.source.startsWith('Topic ')?0:s.source.startsWith('Language ')?1:2;
+    for(const choice of choices)choice.tie=Math.random();
+    choices.sort((a,b)=>(data.queries[a.k]?.page||0)-(data.queries[b.k]?.page||0)
+      ||priority(a)-priority(b)||a.tie-b.tie);
     const s=choices[0],page=(data.queries[s.k]?.page||0)+1;
     attempts++;
     try{const result=await api('/search/repositories',{q:s.q,sort:s.sort,order:'desc',per_page:40,page});
@@ -107,7 +112,8 @@ async function collaborative(p){
 }
 function stats(){const p=recommendationProfile();return {username:data.settings.username,stars:data.profile.stars.length,own:data.profile.own.length,topics:p.topTopics,languages:p.topLanguages,signals:p.signalCount,pool:Object.keys(data.pool).length,saved:Object.values(data.feedback).filter(x=>x.saved).length,settings:data.settings,rate:data.rate,notices:data.notices.slice(-4),profileTime:data.profile.time};}
 function cleanup(){
-  const now=Date.now();for(const [k,v] of Object.entries(data.queries))if(now-v.time>DAY)delete data.queries[k];
+  const now=Date.now();data.feedHistory=E.recentHistory(data.feedHistory,now);
+  for(const [k,v] of Object.entries(data.queries))if(now-v.time>DAY)delete data.queries[k];
   for(const [k,v] of Object.entries(data.seenVisits))if(now-v>7*DAY)delete data.seenVisits[k];
   const feedback=Object.entries(data.feedback);if(feedback.length>1800){for(const [k] of feedback.filter(([,v])=>!v.saved&&!v.liked&&!v.hidden).sort((a,b)=>a[1].time-b[1].time).slice(0,feedback.length-1500))delete data.feedback[k];}
 }
@@ -116,21 +122,49 @@ async function batch(msg){
   data.notices=[];cleanup();
   const mode=['for-you','new','small','saved'].includes(msg.mode)?msg.mode:'for-you';
   const language=typeof msg.language==='string'?msg.language.slice(0,60):'';
-  const exclude=Array.isArray(msg.exclude)?msg.exclude.filter(x=>typeof x==='string').slice(0,3000):[];
+  const exclude=Array.isArray(msg.exclude)?msg.exclude.filter(x=>typeof x==='string'):[];
   if(mode==='saved'){
     const rows=Object.values(data.feedback).filter(x=>x.saved&&!exclude.includes(E.key(x.repo))&&(!language||x.repo.language===language)).sort((a,b)=>b.time-a.time);
     return {items:rows.slice(0,12).map(f=>({repo:f.repo,reasons:['Saved to your collection'],feedback:feedbackView(E.key(f.repo)),components:{}})),hasMore:rows.length>12,stats:stats()};
   }
-  await syncProfile(!!msg.force);
-  let p=recommendationProfile();
-  const opts={mode,language,exclude,limit:12};
-  let rows=E.rank(Object.values(data.pool),p,{...opts,limit:24});
-  if(rows.length<24||msg.force||data.needsExpand){await expand(p,mode,language,rows.length<12||msg.force||data.needsExpand?3:1);data.needsExpand=false;}
-  if(mode==='for-you'&&(rows.length<24||msg.force||data.collabTime===0)){await collaborative(p);}
-  rows=E.rank(Object.values(data.pool),p,{...opts,limit:24});
-  const specs=searchSpecs(p,mode,language),canSearch=specs.some(s=>!data.queries[s.q+'|'+s.sort]?.done);
+  // The refresh button redraws locally. Avoid exhausting the API budget when
+  // someone tries several mixes consecutively.
+  const now=Date.now();
+  await syncProfile(!!msg.force&&now-data.profile.time>5*60000);
+  const p=recommendationProfile();
+  const opts={mode,language,exclude,limit:12,history:data.feedHistory,requireMatch:true,now};
+  const draw=()=>E.recommend(Object.values(data.pool),p,opts);
+  let result=draw();
+  const first=exclude.length===0;
+  const refill=first&&result.freshMatches<12&&now-data.lastDiscovery>=60000;
+  const canExpand=(data.rate.search?.blockUntil||0)<=now;
+  let changed=false;
+  if(canExpand&&(data.needsExpand||result.available<24||refill)){
+    const pages=data.needsExpand||result.available<12?3:1;
+    changed=(await expand(p,mode,language,pages))>0;
+    data.lastDiscovery=now;
+    data.needsExpand=false;
+  }else if(!canExpand&&result.available===0){
+    note('GitHub API rate limit reached. Try again after '+new Date(data.rate.search.blockUntil).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}));
+  }
+  if(mode==='for-you'&&data.settings.collaborative&&now-data.collabTime>=DAY){
+    await collaborative(p);changed=true;
+  }
+  if(changed)result=draw();
+  const {rows,available}=result;
+  if(rows.length){
+    const batch={time:Date.now(),first,mode,language,keys:rows.map(r=>E.key(r.repo))};
+    data.feedHistory=[batch,...data.feedHistory].slice(0,20);
+  }
+  const specs=searchSpecs(p,mode,language);
+  const canSearch=specs.some(s=>!data.queries[s.q+'|'+s.sort]?.done);
   const blocked=(data.rate.search?.blockUntil||0)>Date.now();
-  return {items:rows.slice(0,12).map(r=>({...r,feedback:feedbackView(E.key(r.repo))})),hasMore:rows.length>12||(canSearch&&!blocked&&rows.length>0),stats:stats(),retry:blocked||(!rows.length&&data.notices.length>0)};
+  if(!rows.length&&canSearch&&!blocked&&!data.notices.length){
+    note('No more close matches in this batch. Try another search or adjust your topics.');
+  }
+  return {items:rows.map(r=>({...r,feedback:feedbackView(E.key(r.repo))})),
+    hasMore:available>rows.length||(canSearch&&!blocked&&rows.length>0),stats:stats(),
+    retry:blocked||(!rows.length&&data.notices.length>0)};
 }
 async function handle(msg,sender){
   await get();const fromOptions=sender.url?.startsWith(chrome.runtime.getURL(''));

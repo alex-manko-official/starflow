@@ -6,7 +6,7 @@ RepoCurrent adds a personalized repository feed to the center of your GitHub hom
 
 ## Install in Chrome
 
-1. Download **RepoCurrent-1.1.0.zip** from the [release assets](https://github.com/alex-manko-official/repo-current/releases/tag/v1.1.0) and extract it to a permanent folder.
+1. Download **RepoCurrent-1.2.0.zip** from the [release assets](https://github.com/alex-manko-official/repo-current/releases/tag/v1.2.0) and extract it to a permanent folder.
 2. Open `chrome://extensions` in Chrome 120 or later and turn on **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Sign in to [GitHub](https://github.com/) and refresh your homepage. **For you** appears in the center of the page, alongside **Dashboard** and **Saved**.
@@ -31,7 +31,9 @@ Use **For you** to browse recommendations. Choose **Dashboard** to reveal GitHub
 | **Hidden gems** | Projects with 5 to 1,000 stars |
 | **Saved** | Repositories you have bookmarked on this device |
 
-Filter by programming language or scroll to load another 12 results. Each card shows why the project appeared, its star and fork counts, and the time of its latest push. Open the repository to read the full details on GitHub.
+Click the circular arrow next to the language filter for a new mix. Reopening Home also redraws the feed. Recent results get lower priority when similarly relevant alternatives exist. Narrow filters and small pools can still produce repeats. Saved bookmarks keep their usual order.
+
+Filter by programming language or scroll to load up to 12 more results. Each card shows why the project appeared, its star and fork counts, and the time of its latest push. Open the repository to read the full details on GitHub.
 
 Choose **Interested** to encourage similar recommendations, **Save** to keep a local bookmark, or **Hide** to remove a project from future recommendations. You can undo a hide from the notification. Saving a project leaves your GitHub stars unchanged.
 
@@ -41,7 +43,8 @@ Choose **Interested** to encourage similar recommendations, **Save** to keep a l
 2. **Find candidates.** GitHub Search provides matches for your top topics and languages, alongside active and recently created projects. RepoCurrent merges results across queries and removes duplicates.
 3. **Compare content.** The engine builds TF-IDF vectors from repository names, descriptions, topics and languages. It measures cosine similarity to your positive preferences and reduces scores for projects similar to those you have hidden.
 4. **Find shared interests.** Optional collaborative filtering samples stargazers from up to two projects you starred. It compares up to three other users’ recent public stars with yours. A larger overlap gives their other projects more weight.
-5. **Rank and diversify.** The personalized score combines content relevance (56%), shared stars (15%), recent activity (11%), popularity (8%), freshness (6%) and daily exploration (4%). Similarity to hidden projects can subtract up to 23 percentage points. Maximal marginal relevance reduces repetition between cards, with an additional penalty for repeated owners.
+5. **Rank by fit.** Content relevance contributes 60% of the base score, shared stars 15%, activity 11%, popularity 8% and freshness 6%. Similarity to hidden projects can subtract up to 23 percentage points. With a profile, candidates need a topic, language, description or collaborative match. Selecting a language explicitly counts as a match.
+6. **Draw a fresh mix.** For each slot, the engine shortlists projects close to the strongest remaining personal match and the best overall score in that group. It favors projects missing from recent batches. A weighted random draw then balances score, similarity to earlier cards and repeated owners. The engine removes each pick before drawing again. An exceptional match can still return when no close alternative exists.
 
 When you have no profile history, the feed starts with active, popular and recently created projects. New feedback influences subsequent batches. The model uses hand-tuned weights and a small sample of public activity. It does not analyze README files or use neural embeddings.
 
@@ -49,7 +52,7 @@ When you have no profile history, the feed starts with active, popular and recen
 
 - **GitHub access.** A content script on `github.com` detects navigation and reads your username on the homepage. It displays the feed only on a recognized, signed-in personal dashboard. The toolbar action uses `activeTab` to open GitHub Home.
 - **Network requests.** The extension reads public repository data from `api.github.com`. GitHub receives the relevant usernames, repository names and search terms. RepoCurrent has no separate analytics service.
-- **Local storage.** Chrome stores your profile, feedback, saved projects and recommendation cache. Tracking visits to public repository pages is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
+- **Local storage.** Chrome stores your profile, feedback, saved projects and recommendation cache. To reduce repeats, the extension keeps up to 20 recent batches of repository names, filter settings and timestamps locally. It ignores batches older than 72 hours and removes them on the next feed request. This history is separate from optional visit tracking, which is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
 - **Profile changes.** Changing the username clears local recommendations, feedback and saved projects for the previous profile.
 - **Optional token.** Under **API token and advanced settings**, use a fine-grained, read-only token limited to public resources. Reading your own stars may require read access to **Starring**. Chrome keeps the token in extension session storage until the browser restarts or the extension reloads.
 

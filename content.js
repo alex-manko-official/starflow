@@ -70,7 +70,7 @@ for(const [v,t,ic] of [['for-you','For you','compass'],['dashboard','Dashboard',
 const settingsBtn=labelButton(btn('icon-btn','','settings',()=>toggleSettings(!settingsOpen)),'Feed settings');
 settingsBtn.setAttribute('aria-controls','feed-settings');
 settingsBtn.setAttribute('aria-expanded','false');
-const refresh=labelButton(btn('icon-btn','','refresh',()=>reload(true)),'Refresh profile and feed');
+const refresh=labelButton(btn('icon-btn','','refresh',()=>reload(true)),'Show a new mix of recommendations');
 controls.append(selectMode,selectLang,append(el('div','tools'),refresh,settingsBtn));
 const context=el('p','context');
 section.append(controls,context);
@@ -142,6 +142,7 @@ function renderView(){
  }
  section.hidden=view==='dashboard';
  selectMode.hidden=view==='saved';
+ refresh.hidden=view==='saved';
  if(nativeFeed){
    nativeFeed.hidden=wasHidden||view!=='dashboard';
    nativeFeed.toggleAttribute('data-repocurrent-hidden',view!=='dashboard');
