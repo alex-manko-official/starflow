@@ -154,3 +154,20 @@ test('short-term reranking lifts the active topic without losing other equally r
   assert.ok(focused.n<6);
   assert.ok(focused.distinct>=3.9);
 });
+
+test('reading adjusts equal fits within a cap and cannot override exclusions or negative actions',()=>{
+ const graph=mk('a/graph','Rust',['graph'],{description:'graph database'});
+ const focus=mk('c/graph','Rust',['graph'],{description:'graph database'});
+ const base=E.profile([mk('me/base','Rust',[],{description:''})],[]);
+ const hint={repo:focus,time:now,level:2};
+ const run=(reading,session=[])=>E.rank([graph],base,{now,reading,session})[0].components;
+ assert.equal(run([hint]).attention,.18);
+ assert.equal(run([{...hint,level:1}]).attention,.10);
+ assert.equal(run([hint,hint]).attention,.18);
+ assert.equal(run([hint,{...hint,repo:graph}]).attention,.24);
+ assert.equal(run([{...hint,time:now-900000}]).attention,0);
+ assert.equal(run([{...hint,level:99}]).attention,0);
+ assert.equal(run([hint],[{...hint,action:'opened'}]).attention,0);
+ assert.equal(run([hint],[{...hint,repo:graph,action:'hidden'}]).attention,0);
+ assert.equal(E.rank([focus],E.profile([focus],[]),{now,reading:[hint]}).length,0);
+});

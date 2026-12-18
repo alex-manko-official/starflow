@@ -27,13 +27,13 @@ const fs=require('node:fs/promises');
  const page=ctx.pages()[0]||await ctx.newPage();
  await page.goto('https://github.com/');
  const cdp=await ctx.newCDPSession(page);
- const root=async()=>{const {root}=await cdp.send('DOM.getDocument',{depth:-1,pierce:true});function walk(n){if(n.attributes?.includes('repocurrent-root'))return n.shadowRoots?.[0];for(const k of [...(n.children||[]),...(n.shadowRoots||[])]){const result=walk(k);if(result)return result;}}return walk(root);};
+ const root=async()=>{const {root}=await cdp.send('DOM.getDocument',{depth:-1,pierce:true});function walk(n){if(n.attributes?.includes('starflow-root'))return n.shadowRoots?.[0];for(const k of [...(n.children||[]),...(n.shadowRoots||[])]){const result=walk(k);if(result)return result;}}return walk(root);};
  async function query(sel){const r=await root();if(!r)return 0;return (await cdp.send('DOM.querySelector',{nodeId:r.nodeId,selector:sel})).nodeId;}
  async function wait(sel){for(let i=0;i<150;i++){const nodeId=await query(sel);if(nodeId)return nodeId;await new Promise(r=>setTimeout(r,100));}throw Error('Missing '+sel);}
  async function click(sel){const id=await wait(sel);const {model}=await cdp.send('DOM.getBoxModel',{nodeId:id});const q=model.border;await page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);}
  async function html(sel){const nodeId=await wait(sel);return (await cdp.send('DOM.getOuterHTML',{nodeId})).outerHTML;}
  await wait('.repo-card');
- assert.equal(await page.locator('#dashboard > #repocurrent-root').count(),1);
+ assert.equal(await page.locator('#dashboard > #starflow-root').count(),1);
  assert.equal(await page.locator('.news').isVisible(),false);
  assert.equal(await page.locator('header').isVisible(),true);
  assert.equal(await page.locator('aside').isVisible(),true);
@@ -57,11 +57,11 @@ const fs=require('node:fs/promises');
  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
  await wait('.repo-card:nth-child(13)');
  await page.evaluate(()=>{history.pushState({},'', '/demo/some-repo');document.dispatchEvent(new Event('turbo:load'));});
- await page.locator('#repocurrent-root').waitFor({state:'detached'});
+ await page.locator('#starflow-root').waitFor({state:'detached'});
  assert.equal(await page.locator('.news').isVisible(),true);
  await page.evaluate(()=>{history.pushState({},'', '/');document.dispatchEvent(new Event('turbo:load'));});
  await wait('.repo-card');
- assert.equal(await page.locator('#repocurrent-root').count(),1);
+ assert.equal(await page.locator('#starflow-root').count(),1);
  console.log('MV3 integration OK: inline mounting, saving, dashboard, feedback, undo, scrolling and navigation');
  }finally{await ctx.close();await fs.rm(profile,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

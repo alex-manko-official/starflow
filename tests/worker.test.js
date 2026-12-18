@@ -165,3 +165,14 @@ test('remembering a position can be disabled or allowed to expire after seven da
  assert.equal((await h.ask('init')).result.resume,null);
  assert.equal(h.local.rcState.position,undefined);
 });
+test('the reading switch restores baseline scores and hints never reach storage or GitHub',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});
+ const args={language:'Rust',reading:[{repo:mockRepo('test/ephemeral-hint',1),level:2,time:Date.now()}]};
+ const first=(await h.ask('batch',args)).result;
+ assert.ok(first.items.some(x=>x.components.attention>0));
+ assert.ok(!JSON.stringify(h.local).includes('ephemeral-hint'));
+ assert.ok(!JSON.stringify(h.requests).includes('ephemeral-hint'));
+ await h.ask('settings',{settings:{readingTime:false}});
+ const second=(await h.ask('batch',args)).result;
+ assert.ok(second.items.length&&second.items.every(x=>x.components.attention===0));
+});

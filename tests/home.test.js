@@ -30,7 +30,7 @@ class NodeFixture{
  find(c){return this.all(c)[0];}
  all(c){return [...(this.classList.contains(c)?[this]:[]),...this.children.flatMap(n=>n.all(c))];}
 }
-function fixture({path='/',login=true,hasDashboard=true,delay=false,resume=null}={}){
+function fixture({path='/',login=true,hasDashboard=true,delay=false,resume=null,readingTime=false}={}){
  const location={hostname:'github.com',pathname:path};
  const doc=new NodeFixture('document'),body=new NodeFixture('body'),main=new NodeFixture('main');
  const news=new NodeFixture('div'),aside=new NodeFixture('aside'),header=new NodeFixture('header');
@@ -42,7 +42,7 @@ function fixture({path='/',login=true,hasDashboard=true,delay=false,resume=null}
  doc.createElement=t=>new NodeFixture(t);doc.createElementNS=(ns,t)=>new NodeFixture(t,ns);
  doc.createTextNode=t=>Object.assign(new NodeFixture('text'),{text:t});
  const window=new NodeFixture('window');window.innerHeight=800;
- const stats={username:'demo',languages:['Rust'],topics:['cli'],stars:2,own:1,saved:0,notices:[],settings:{username:'demo',topics:['cli']}};
+ const stats={username:'demo',languages:['Rust'],topics:['cli'],stars:2,own:1,saved:0,notices:[],settings:{username:'demo',topics:['cli'],readingTime}};
  const calls=[];let onNear,onMutation,onAction,release;
  const delayed=new Promise(r=>release=r);
  const chrome={runtime:{id:'stub',getURL:s=>s,onMessage:{addListener:fn=>onAction=fn},async sendMessage(m){
@@ -62,14 +62,27 @@ function fixture({path='/',login=true,hasDashboard=true,delay=false,resume=null}
    if(m.type==='feedback')result={feedback:{[m.action]:m.value},stats};
    return {ok:true,result};
  }}};
- const ctx={document:doc,window,chrome,location,console,requestAnimationFrame:fn=>fn(),setTimeout:()=>0,clearTimeout(){},
+ let clock=0,tick=null;
+ doc.visibilityState='visible';doc.hasFocus=()=>true;
+ const ctx={performance:{now:()=>clock},setInterval:fn=>{tick=fn;return 1;},clearInterval:()=>{tick=null;},StarflowAttention:require('../attention.js'),document:doc,window,chrome,location,console,requestAnimationFrame:fn=>fn(),setTimeout:()=>0,clearTimeout(){},
    IntersectionObserver:class{constructor(f){onNear=f;}observe(){}disconnect(){}},
    MutationObserver:class{constructor(f){onMutation=f;}observe(){}disconnect(){}}
  };
  vm.runInNewContext(source,ctx);
- const host=()=>doc.getElementById('repocurrent-root');
+ const host=()=>doc.getElementById('starflow-root');
  const ui=()=>host()?.shadow;
- return {news,main,aside,header,doc,location,host,ui,calls,release,mutate:()=>onMutation(),near:()=>onNear([{isIntersecting:true}]),tab:v=>ui().all('nav-btn').find(b=>b.dataset.view===v).emit('click'),action:()=>onAction({type:'openFeed'},null,()=>{})};
+ function advance(ms){for(let i=0;i<ms;i+=200){clock+=200;tick?.();}}
+ function scroll(){
+   for(const fn of window.events.wheel)fn({type:'wheel',deltaY:10,isTrusted:true});
+   for(const fn of window.events.scroll)fn();
+ }
+ function center(){
+   const node=ui().find('repo-card');
+   doc.elementFromPoint=()=>host();
+   ui().elementFromPoint=()=>({closest:()=>node});
+   node.getBoundingClientRect=()=>({top:200,bottom:500,height:300});
+ }
+ return {advance,scroll,center,news,main,aside,header,doc,location,host,ui,calls,release,mutate:()=>onMutation(),near:()=>onNear([{isIntersecting:true}]),tab:v=>ui().all('nav-btn').find(b=>b.dataset.view===v).emit('click'),action:()=>onAction({type:'openFeed'},null,()=>{})};
 }
 test('only signed-in home pages with a dashboard can mount the feed',async()=>{
  for(const args of [{login:false},{path:'/maker/project'},{path:'/issues'},{hasDashboard:false}]){
@@ -135,4 +148,51 @@ test('continue restores the prior cards and active filters only on request',asyn
  f.near();await settle();
  const request=f.calls.at(-1);
  assert.equal(request.mode,'small');assert.equal(request.language,'Rust');assert.equal(request.exclude.length,2);
+});
+
+const {readingTracker,centered}=require('../attention.js');
+function simulate(ms,{interrupt=false,stall=false,confirm=true,switchAt=0}={}){
+ const hits=[],t=readingTracker((id,n)=>hits.push([id,n]));
+ t.navigate(0);t.scroll(10);
+ for(let i=200;i<ms;i+=200){
+   if(interrupt&&i===1800)t.reset();
+   if(stall&&i>1400)continue;
+   t.sample(i,switchAt&&i>=switchAt?'second':'first');
+ }
+ t.navigate(ms);if(confirm)t.scroll(ms+10);
+ return hits;
+}
+test('only deliberate pauses followed by a confirmed scroll count',()=>{
+ assert.deepEqual(simulate(1000),[]);
+ assert.deepEqual(simulate(3000),[]);
+ assert.deepEqual(simulate(3400),[['first',1]]);
+ assert.deepEqual(simulate(8000),[['first',2]]);
+ assert.deepEqual(simulate(8000,{confirm:false}),[]);
+ assert.deepEqual(simulate(16000),[]);
+ assert.deepEqual(simulate(5000,{stall:true}),[]);
+ assert.deepEqual(simulate(5000,{interrupt:true}),[]);
+ assert.deepEqual(simulate(4000,{switchAt:2400}),[]);
+});
+test('a centered card needs enough exposure, with room for an expanded README',()=>{
+ assert.equal(centered({top:150,bottom:390,height:240},600),true);
+ assert.equal(centered({top:-820,bottom:280,height:1100},600),false);
+ assert.equal(centered({top:-220,bottom:880,height:1100},600),true);
+ assert.equal(centered({top:400,bottom:600,height:200},600),false);
+});
+test('the Home feed sends bounded hints only for active and enabled reading',async()=>{
+ for(const mode of ['active','hidden','unfocused','disabled','explicit','idle']){
+   const f=fixture({readingTime:mode!=='disabled'});await settle();f.center();
+   f.scroll();f.advance(1600);
+   if(mode==='hidden'){f.doc.visibilityState='hidden';await f.doc.emit('visibilitychange');}
+   if(mode==='unfocused')f.doc.hasFocus=()=>false;
+   if(mode==='explicit')await f.ui().find('liked').emit('click');
+   f.advance(mode==='idle'?15000:2600);
+   f.doc.visibilityState='visible';f.doc.hasFocus=()=>true;f.scroll();f.near();await settle();
+   const hints=f.calls.at(-1).reading;
+   assert.equal(hints.length,mode==='active'?1:0,mode);
+   if(hints.length){
+     assert.equal(hints[0].repo.full_name,'maker/for-you1');
+     assert.equal(hints[0].level,1);
+   }
+ }
 });
