@@ -8,7 +8,8 @@ if(read('rev-parse','--is-shallow-repository')!=='false')throw Error('Use a full
 const commits=read('rev-list','--all').split('\n').filter(Boolean);
 const tags=read('for-each-ref','--format=%(objectname) %(objecttype)','refs/tags').split('\n').filter(Boolean);
 const files=new Set(),paths=new Set(),authors=new Set(),emails=new Set();
-let alerts=0,images=0;
+let alerts=0,images=0,exposed=0;
+const maskedEmail=e=>/@(?:users\.)?noreply\.github\.com$|^noreply@github\.com$|\.invalid$/i.test(e);
 const rules=[
  ['private key',/-----BEGIN (?:[\w ]+ )?PRIVATE KEY-----/],
  ['token',/\b(?:gh[pousr]_[\w]{24,}|github_pat_[\w]{30,}|[AS]KIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|AIza[\w-]{32,}|sk-[a-zA-Z0-9_-]{20,}|xox[baprs]-[\w-]{20,}|eyJ[\w-]{8,}\.[\w-]{10,}\.[\w-]{8,})\b/],
@@ -20,8 +21,9 @@ const rules=[
  ['private network',/\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/],
  ['sensitive file',/(?:^|\/)(?:\.env(?:\..*)?|id_(?:rsa|ed25519)|\.npmrc|\.netrc|credentials\.json|[^/]+\.(?:pem|pfx|p12|key))$/i]
 ];
-function inspect(id,s){
+function inspect(id,s,identity=false){
  for(const [label,re] of rules){
+  if(identity&&label==='email')continue;
   const i=s.search(re);
   if(i>=0){alerts++;console.warn('Review',id.slice(0,12),label,'line',s.slice(0,i).split('\n').length);}
  }
@@ -29,7 +31,11 @@ function inspect(id,s){
 for(const sha of commits){
  const [a,e,c,d,msg]=read('show','-s','--format=%an%x00%ae%x00%cn%x00%ce%x00%B',sha).split('\0');
  authors.add(a);authors.add(c);emails.add(e);emails.add(d);
- inspect(sha,[a,e,c,d,msg].join('\n'));
+ // Author attribution is a privacy decision. Count it separately from leaks
+ // in content, which should always fail CI, including emails in messages.
+ if(!maskedEmail(e)||!maskedEmail(d))exposed++;
+ inspect(sha,[a,c,msg].join('\n'));
+ for(const email of [e,d])inspect(sha,email,true);
  for(const item of read('ls-tree','-rz',sha).split('\0').filter(Boolean)){
   const [meta,...parts]=item.split('\t'),name=parts.join('\t');
   const [,type,oid]=meta.split(' ');
@@ -48,8 +54,10 @@ for(const oid of files){
  if(binary)images++;
  inspect(oid,binary?bytes.toString('latin1').replace(/[^\x20-\x7e]{1,}/g,'\n'):bytes.toString());
 }
-const masked=[...emails].filter(e=>/@(?:users\.)?noreply\.github\.com$|^noreply@github\.com$|\.invalid$/i.test(e)).length;
-const summary='History review • '+commits.length+' commits, '+tags.length+' tags, '+files.size+' unique blobs ('+images+' binary), '+paths.size+' paths, '+authors.size+' author/committer names, '+masked+'/'+emails.size+' masked or placeholder emails, '+alerts+' matches to review.';
+const masked=[...emails].filter(maskedEmail).length;
+const advisory=exposed?'Privacy review required before publication. '+exposed+' commits contain unmasked author or committer email metadata.':'';
+if(advisory)console.warn((process.env.GITHUB_ACTIONS?'::warning::':'')+advisory);
+const summary='History review • '+commits.length+' commits, '+tags.length+' tags, '+files.size+' unique blobs ('+images+' binary), '+paths.size+' paths, '+authors.size+' author/committer names, '+masked+'/'+emails.size+' masked or placeholder emails, '+alerts+' content matches to review.\n\n'+advisory;
 console.log(summary);
 if(process.env.GITHUB_STEP_SUMMARY)require('node:fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary+'\n');
 if(alerts)process.exitCode=1;
