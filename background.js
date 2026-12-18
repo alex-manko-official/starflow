@@ -1,7 +1,7 @@
 /* MV3 worker. All GitHub requests and persistent data are owned by this worker. */
 importScripts('recommender.js');
 const E=RepoEngine, DAY=864e5, HOUR=36e5, API='https://api.github.com';
-const DEFAULT={username:'',topics:[],collaborative:true,visits:false,rememberPosition:true};
+const DEFAULT={username:'',topics:[],collaborative:true,visits:false,rememberPosition:true,readingTime:true};
 const fresh=()=>({version:1,settings:{...DEFAULT},feedHistory:[],lastDiscovery:0,feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{},sourceLanguage:'en'});
 let data, queue=Promise.resolve();
 const get=async()=>{if(!data){let stored=(await chrome.storage.local.get('rcState')).rcState;data=stored?.version===1?{...fresh(),...stored,settings:{...DEFAULT,...stored.settings}}:fresh();
@@ -198,7 +198,7 @@ async function batch(msg){
   const now=Date.now();
   await syncProfile(!!msg.force&&now-data.profile.time>5*60000);
   const p=recommendationProfile();
-  const opts={mode,language,exclude,limit:12,history:data.feedHistory,session:msg.session,requireMatch:true,now};
+  const opts={mode,language,exclude,limit:12,history:data.feedHistory,session:msg.session,reading:data.settings.readingTime?msg.reading:[],requireMatch:true,now};
   const draw=()=>E.recommend(Object.values(data.pool),p,opts);
   let result=draw();
   const first=exclude.length===0;
@@ -245,6 +245,7 @@ async function handle(msg,sender){
       if(u!==data.settings.username){resetProfile();data.settings.username=u;}
       if(next.topics!==undefined){const t=topics(next.topics);if(t.join(',')!==data.settings.topics.join(','))data.needsExpand=true;data.settings.topics=t;}
       if(typeof next.collaborative==='boolean'&&next.collaborative!==data.settings.collaborative){data.settings.collaborative=next.collaborative;data.collabTime=0;data.needsExpand=true;if(!next.collaborative){for(const [k,c] of Object.entries(data.pool)){c.sources=c.sources.filter(x=>x!=='Shared stars');c.co=0;if(!c.sources.length)delete data.pool[k];}}}
+      if(typeof next.readingTime==='boolean')data.settings.readingTime=next.readingTime;
       if(typeof next.rememberPosition==='boolean'){
         data.settings.rememberPosition=next.rememberPosition;
         if(!next.rememberPosition)delete data.position;

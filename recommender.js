@@ -1,4 +1,4 @@
-/* RepoCurrent's pure recommendation engine. No network or browser dependencies. */
+/* Starflow's pure recommendation engine. No network or browser dependencies. */
 (function(root) {
 'use strict';
 const DAY = 864e5;
@@ -139,12 +139,23 @@ function recommend(candidates,p,options={}){
     used.add(key(r));
     session.push({v:content(r),w:w*Math.exp(-session.length/4-elapsed/900000)});
   }
+  // The implicit channel never evicts explicit actions or changes eligibility.
+  const reading=[];
+  for(const hint of (Array.isArray(options.reading)?options.reading:[]).slice(0,4)){
+    const r=normalize(hint?.repo),elapsed=now-hint?.time;
+    if(!r||r.private||used.has(key(r))||p.excluded.has(key(r))||![1,2].includes(hint.level)
+       ||!(elapsed>=0&&elapsed<900000))continue;
+    used.add(key(r));
+    reading.push({v:content(r),w:(hint.level===2?.18:.10)*Math.exp(-reading.length/3-elapsed/450000)});
+  }
   const anchor=options.relatedTo?content(options.relatedTo):null;
   const evaluated=pool.map(c=>{
     const r=c.repo,v=vec(terms(r),idf);
-    const body=session.length||anchor?content(r):null;
+    const body=session.length||reading.length||anchor?content(r):null;
     const related=anchor?dot(body,anchor):0;
-    const intent=clamp(session.reduce((sum,x)=>sum+x.w*dot(body,x.v),0),-1,1);
+    const direct=clamp(session.reduce((sum,x)=>sum+x.w*dot(body,x.v),0),-1,1);
+    const attention=direct<0?0:clamp(reading.reduce((sum,x)=>sum+x.w*dot(body,x.v),0),0,.24);
+    const intent=clamp(direct+attention,-1,1);
     const semantic=Math.max(0,dot(v,centroid));
     const matched=r.topics.filter(t=>(p.tags.get(t)||0)>0).sort((a,b)=>p.tags.get(b)-p.tags.get(a));
     const topical=clamp(matched.slice(0,3).reduce((s,t)=>s+(p.tags.get(t)||0)/tagMax,0)/1.7);
@@ -163,7 +174,8 @@ function recommend(candidates,p,options={}){
     if(mode==='new')score=.70*score+.30*freshness;
     if(mode==='small')score=.86*score+.14*(1-popularity);
     let reasons=[];
-    if(intent>.28)reasons.push('Based on your recent picks');
+    if(direct>.28)reasons.push('Based on your recent picks');
+    else if(attention>.10)reasons.push('Similar to projects you paused on');
     if(matched.length)reasons.push('Matches your topics · '+matched.slice(0,2).join(', '));
     if(language>.25&&r.language)reasons.push('Matches your language · '+r.language);
     if(c.co>0.08)reasons.push('Starred by people who share your interests');
@@ -171,7 +183,7 @@ function recommend(candidates,p,options={}){
     if(active>.75)reasons.push('Active development');
     if(freshness>.55)reasons.push('Recently created');
     if(!reasons.length)reasons.push(weightSum?'Explore a new interest':'Popular project');
-    return {...c,v,score,baseScore:score,boost,fit,components:{intent,related,relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
+    return {...c,v,score,baseScore:score,boost,fit,components:{intent,attention,related,relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
   });
   const history=recentHistory(options.history,now);
   const shown=selectionMemory(history,now);
@@ -196,7 +208,7 @@ function recommend(candidates,p,options={}){
   for(const c of scored)c.maxSim=contextVec.reduce((m,v)=>Math.max(m,Math.max(0,dot(c.v,v))*.6),0);
   let exposure=0;
   while(scored.length&&selected.length<limit){
-    if(session.length){
+    if(session.length||reading.length){
       const scale=1/(1+exposure*.8);
       for(const row of scored)row.score=row.baseScore+scale*row.boost;
     }

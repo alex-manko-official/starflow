@@ -1,2 +1,2 @@
 /* Keep any Dashboard display rules from overriding the inline tab selection. */
-#repocurrent-root + [data-repocurrent-hidden] { display: none !important; }
+#starflow-root + [data-starflow-hidden] { display: none !important; }

@@ -1,9 +1,9 @@
 (() => {
 'use strict';
-if (document.getElementById('repocurrent-root')) return;
-const root=document.createElement('div');root.id='repocurrent-root';
+if (document.getElementById('starflow-root')) return;
+const root=document.createElement('div');root.id='starflow-root';
 root.setAttribute('data-turbo-temporary','');
-root.setAttribute('data-repocurrent','home');
+root.setAttribute('data-starflow','home');
 const shadow=root.attachShadow({mode:'closed'});
 const style=document.createElement('link');style.rel='stylesheet';style.href=chrome.runtime.getURL('feed.css');shadow.append(style);
 const mount=document.createElement('div');mount.className='rc';mount.lang='en';shadow.append(mount);
@@ -39,10 +39,11 @@ function since(value){let d=Math.max(0,Math.floor((Date.now()-Date.parse(value))
 
 let nativeFeed=null, wasHidden=false, view='for-you', mode='for-you', language='';
 let initialized=false, stats=null, epoch=0, generation=0, inflight=false, hasMore=false, pendingForce=false;
-let seen=new Set(), settingsOpen=false, profileInput,topicInput,collabCheck,visitCheck,positionCheck,settingsDialog;
+let seen=new Set(), settingsOpen=false, profileInput,topicInput,collabCheck,visitCheck,positionCheck,readingCheck,settingsDialog;
 let recent=[];
 function signal(repo,action,enabled=true){
  const key=repo.full_name.toLowerCase(),now=Date.now();
+ reading=reading.filter(x=>x.repo.full_name.toLowerCase()!==key);
  const priority={readme:1,opened:2,similar:3,saved:4,liked:5,hidden:6};
  recent=recent.filter(x=>now-x.time<1800000);
  const old=recent.find(x=>x.repo.full_name.toLowerCase()===key);
@@ -94,6 +95,50 @@ section.append(settingsDialog,notice,resumeBar,feed,status,sentinel);
 panel.append(toast);
 panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&settingsOpen){e.stopPropagation();toggleSettings(false);}});
 const active=()=>root.isConnected&&view!=='dashboard'&&!!nativeFeed;
+const cardRepos=new WeakMap();
+let reading=[],readingTimer=null,lastNavigation=0;
+const clock=StarflowAttention.readingTracker((article,level)=>{
+ const repo=cardRepos.get(article);
+ if(!repo||!article.isConnected||recent.some(x=>x.repo.full_name===repo.full_name))return;
+ reading=reading.filter(x=>x.repo.full_name!==repo.full_name);
+ reading.unshift({repo,level,time:Date.now()});
+ reading.length=Math.min(4,reading.length);
+});
+function clearLook(){
+ clock.reset();
+ if(readingTimer!==null)clearInterval(readingTimer);
+ readingTimer=null;
+}
+function readingAllowed(){
+ return active()&&view==='for-you'&&!settingsOpen&&stats?.settings?.readingTime===true
+   &&document.visibilityState==='visible'&&document.hasFocus();
+}
+function sampleReading(){
+ const now=performance.now();
+ if(!readingAllowed()||now-lastNavigation>12000){clearLook();return;}
+ // Hit-test a single point instead of measuring every card on a long page.
+ const area=feed.getBoundingClientRect(),x=area.left+area.width/2,y=window.innerHeight*.46;
+ const hit=document.elementFromPoint(x,y)===root?shadow.elementFromPoint(x,y):null;
+ const article=hit?.closest('.repo-card');
+ clock.sample(now,article&&StarflowAttention.centered(article.getBoundingClientRect(),window.innerHeight)?article:null);
+}
+function navigateReading(e){
+ if(!e.isTrusted||!readingAllowed()||e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.type==='keydown'&&(!['PageDown','PageUp','ArrowDown','ArrowUp',' '].includes(e.key)
+   ||e.target?.matches?.('input,textarea,select,button,[contenteditable]')))return;
+ if(e.type==='wheel'&&!e.deltaY)return;
+ lastNavigation=performance.now();
+ clock.navigate(lastNavigation);
+ if(readingTimer===null)readingTimer=setInterval(sampleReading,200);
+}
+for(const type of ['wheel','touchmove','keydown'])window.addEventListener(type,navigateReading,{passive:true,capture:true});
+window.addEventListener('scroll',()=>{if(readingTimer!==null){if(readingAllowed())clock.scroll(performance.now());else clearLook();}},{passive:true});
+for(const event of ['blur','pagehide','resize'])window.addEventListener(event,clearLook);
+document.addEventListener('visibilitychange',clearLook);
+function hints(){
+ reading=reading.filter(x=>Date.now()-x.time<900000);
+ return view==='for-you'&&stats?.settings?.readingTime===true?reading.slice():[];
+}
 const observer=new IntersectionObserver(entries=>{
  if(entries.some(entry=>entry.isIntersecting))loadMore();
 },{rootMargin:'450px 0px'});
@@ -107,6 +152,7 @@ function showToast(message,undo){
 function renderStats(){
  if(!stats)return;
  const s=stats;
+ if(s.settings?.readingTime===false){reading=[];clearLook();}
  savedCount.hidden=!s.saved;savedCount.textContent=String(s.saved);
  const langs=[...new Set(['',...s.languages,language,...Object.keys(langColors)])];
  selectLang.replaceChildren();
@@ -121,24 +167,25 @@ function buildSettings(){
  settingsDialog=el('div','settings');settingsDialog.hidden=true;
  const form=el('form','settings-drawer');form.setAttribute('aria-label','Personalization settings');
  const top=append(el('div','settings-top'),el('h2','','Feed settings'),labelButton(btn('icon-btn','','close',()=>toggleSettings(false)),'Close settings'));
- const desc=el('p','muted','RepoCurrent stores your settings and feedback on this device.');
+ const desc=el('p','muted','Starflow stores your settings and feedback on this device.');
  profileInput=el('input','field');profileInput.placeholder='octocat';profileInput.autocomplete='off';profileInput.maxLength=39;profileInput.setAttribute('aria-label','GitHub username');
  topicInput=el('input','field');topicInput.placeholder='rust, machine-learning, cli';topicInput.maxLength=240;topicInput.setAttribute('aria-label','Topics');
  const field=(title,input,help)=>append(el('label','field-wrap'),el('strong','',title),input,el('small','',help));
  const toggle=(title,help)=>{const input=el('input');input.type='checkbox';return {input,wrap:append(el('label','toggle'),append(el('div'),el('strong','',title),el('small','',help)),input)}};
  const c=toggle('Collaborative filtering','Include repositories starred by people who share your interests.'),v=toggle('Repository visits','Use visits to public GitHub repositories to personalize your feed.');collabCheck=c.input;visitCheck=v.input;
  const position=toggle('Continue on return','Remember the last project or README you opened in For you for up to seven days.');positionCheck=position.input;
+ const timing=toggle('Active reading time','Lightly favor projects like those you pause to read in For you. Hints stay in this tab for up to 15 minutes.');readingCheck=timing.input;
  const err=el('p','error');err.hidden=true;
  const save=btn('primary full','Save and refresh','refresh');save.type='submit';
- form.append(top,profile,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),c.wrap,v.wrap,position.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
+ form.append(top,profile,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),c.wrap,v.wrap,position.wrap,timing.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
  form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;err.hidden=true;
-   try{stats=await call('settings',{settings:{username:profileInput.value.trim(),topics:topicInput.value,collaborative:collabCheck.checked,visits:visitCheck.checked,rememberPosition:positionCheck.checked}});recent=[];resumeBar.hidden=true;renderStats();toggleSettings(false);reload();}catch(e){err.textContent=e.message;err.hidden=false;}finally{save.disabled=false;}
+   try{stats=await call('settings',{settings:{username:profileInput.value.trim(),topics:topicInput.value,collaborative:collabCheck.checked,visits:visitCheck.checked,rememberPosition:positionCheck.checked,readingTime:readingCheck.checked}});recent=[];reading=[];resumeBar.hidden=true;renderStats();toggleSettings(false);reload();}catch(e){err.textContent=e.message;err.hidden=false;}finally{save.disabled=false;}
  });
  settingsDialog.id='feed-settings';settingsDialog.append(form);panel.append(settingsDialog);
 }
 
 function toggleSettings(value){
- settingsOpen=value;
+ clearLook();settingsOpen=value;
  settingsDialog.hidden=!value;
  settingsBtn.setAttribute('aria-expanded',String(value));
  if(value){
@@ -147,6 +194,7 @@ function toggleSettings(value){
    topicInput.value=(s.topics||[]).join(', ');
    collabCheck.checked=s.collaborative!==false;
    visitCheck.checked=!!s.visits;
+   readingCheck.checked=s.readingTime!==false;
    positionCheck.checked=s.rememberPosition!==false;
    profileInput.focus();
  }else settingsBtn.focus({preventScroll:true});
@@ -160,7 +208,7 @@ function renderView(){
  refresh.hidden=view==='saved';
  if(nativeFeed){
    nativeFeed.hidden=wasHidden||view!=='dashboard';
-   nativeFeed.toggleAttribute('data-repocurrent-hidden',view!=='dashboard');
+   nativeFeed.toggleAttribute('data-starflow-hidden',view!=='dashboard');
  }
  context.textContent=view==='saved'?'Bookmarked on this device':mode==='new'?'Created in the past year':mode==='small'?'Projects with 5 to 1,000 stars':'';
  context.hidden=!context.textContent;
@@ -168,7 +216,7 @@ function renderView(){
 function switchView(next){
  if(next===view)return;
  if(settingsOpen)toggleSettings(false);
- view=next;
+ clearLook();view=next;
  toast.hidden=true;
  renderView();
  if(view==='dashboard'){
@@ -187,7 +235,7 @@ function offerResume(pos){
      if(before!==epoch||!active())return;
      resumeBar.hidden=true;
      if(!result.items.length){showToast('No previous matches available.');return;}
-     epoch++;seen.clear();feed.replaceChildren();toast.hidden=true;
+     clearLook();epoch++;seen.clear();feed.replaceChildren();toast.hidden=true;
      mode=selectMode.value=result.mode;language=result.language;renderStats();renderView();
      for(const item of result.items){seen.add(item.repo.full_name.toLowerCase());feed.append(card(item));}
      hasMore=true;pendingForce=false;finish();observer.disconnect();observer.observe(sentinel);
@@ -203,7 +251,7 @@ function offerResume(pos){
 }
 function card(item){
  const r=item.repo,id=r.full_name.toLowerCase(),f=item.feedback||{};
- const article=el('article','repo-card');article.dataset.repo=id;
+ const article=el('article','repo-card');article.dataset.repo=id;cardRepos.set(article,r);
  const url='https://github.com/'+r.full_name.split('/').map(encodeURIComponent).join('/');
  const title=el('a','repo-title');
  title.href=url;title.target='_blank';title.rel='noopener noreferrer';
@@ -343,7 +391,7 @@ async function loadMore(){
  const id=epoch,force=pendingForce;
  pendingForce=false;inflight=true;loading();
  try{
-   const result=await call('batch',{mode:view==='saved'?'saved':mode,language,exclude:[...seen],session:recent.slice(),force});
+   const result=await call('batch',{mode:view==='saved'?'saved':mode,language,exclude:[...seen],session:recent.slice(),reading:hints(),force});
    if(id!==epoch||!active())return;
    stats=result.stats;renderStats();
    let added=0;
@@ -363,6 +411,7 @@ async function loadMore(){
  }
 }
 function reload(force=false){
+ clearLook();
  if(initialized)resumeBar.hidden=true;
  epoch++;hasMore=true;pendingForce=force;seen.clear();
  feed.replaceChildren();toast.hidden=true;notice.hidden=true;
@@ -378,9 +427,10 @@ function homeTarget(){
    ||main.querySelector('#dashboard');
 }
 function detach(){
+ clearLook();
  epoch++;generation++;observer.disconnect();hasMore=false;initialized=false;
- if(nativeFeed){nativeFeed.hidden=wasHidden;nativeFeed.removeAttribute('data-repocurrent-hidden');}
- nativeFeed=null;recent=[];resumeBar.hidden=true;
+ if(nativeFeed){nativeFeed.hidden=wasHidden;nativeFeed.removeAttribute('data-starflow-hidden');}
+ nativeFeed=null;recent=[];reading=[];resumeBar.hidden=true;
  root.remove();toast.hidden=true;feed.replaceChildren();seen.clear();
 }
 async function attach(target){

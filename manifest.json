@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "RepoCurrent — GitHub discovery",
-  "short_name": "RepoCurrent",
-  "version": "1.3.0",
+  "name": "Starflow — GitHub discovery",
+  "short_name": "Starflow",
+  "version": "1.4.0",
   "description": "Explore personalized repository recommendations directly on your GitHub homepage. Ranked locally using your stars and feedback.",
   "permissions": [
     "storage",
@@ -15,7 +15,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Show recommendations on GitHub Home",
+    "default_title": "Starflow • Discover projects on GitHub Home",
     "default_icon": {
       "16": "icons/16.png",
       "32": "icons/32.png",
@@ -35,6 +35,7 @@
       ],
       "css": ["home.css"],
       "js": [
+        "attention.js",
         "content.js"
       ],
       "run_at": "document_idle"
