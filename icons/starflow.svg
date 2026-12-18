@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="name">
+  <title id="name">Starflow</title>
+  <defs>
+    <linearGradient id="top" x1="0" y1="0.55" x2="1" y2="0.42">
+      <stop stop-color="#ffab00"/>
+      <stop offset=".42" stop-color="#ff6711"/>
+      <stop offset="1" stop-color="#ff354c"/>
+    </linearGradient>
+    <linearGradient id="center" x1="0" y1=".33" x2="1" y2=".6">
+      <stop stop-color="#c20839"/>
+      <stop offset=".24" stop-color="#ff1030"/>
+      <stop offset=".63" stop-color="#fc0085"/>
+      <stop offset="1" stop-color="#d309ef"/>
+    </linearGradient>
+    <linearGradient id="bottom" x1="0" y1=".6" x2="1" y2=".43">
+      <stop stop-color="#7900df"/>
+      <stop offset=".4" stop-color="#8f09ff"/>
+      <stop offset="1" stop-color="#6764ff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2=".85">
+      <stop stop-color="#51002a"/>
+      <stop offset="1" stop-color="#ba005d"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#fold)" d="M12 48 32 27 60 33 42 55 18 55Z"/>
+  <path fill="url(#fold)" transform="rotate(180 64 64)" d="M12 48 32 27 60 33 42 55 18 55Z"/>
+  <path fill="url(#center)" d="M9 50Q9 45 15 44L106 62Q113 63.5 116 70L118 74Q119 76 119 78Q119 83 113 84L22 66Q15 64.5 12 58L10 54Q9 52 9 50Z"/>
+  <path fill="url(#top)" d="M9 50Q9 47 13 42L35 14Q39 9 46 9H121Q125 9 122 13L105 35Q102 39 96 39H54C42 39 28 41 16 44Q10 45 9 50Z"/>
+  <path fill="url(#bottom)" d="M119 78Q119 81 115 86L93 114Q89 119 82 119H7Q3 119 6 115L23 93Q26 89 32 89H74C86 89 100 87 112 84Q118 83 119 78Z"/>
+</svg>
