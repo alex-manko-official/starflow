@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an improvement to Starflow.
+title: "[Idea] "
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to discover or do?
+      description: Describe a specific situation without personal or private repository details.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would make that easier?
+      description: Explain how the change should work on GitHub Home.
+    validations:
+      required: true
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: Alternatives and tradeoffs
+      description: Consider privacy, API calls, and accessibility where relevant.
