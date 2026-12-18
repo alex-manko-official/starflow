@@ -1,0 +1,182 @@
+/* MV3 worker. All GitHub requests and persistent data are owned by this worker. */
+importScripts('recommender.js');
+const E=RepoEngine, DAY=864e5, HOUR=36e5, API='https://api.github.com';
+const DEFAULT={username:'',topics:[],collaborative:true,visits:false};
+const fresh=()=>({version:1,settings:{...DEFAULT},feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{}});
+let data, queue=Promise.resolve();
+const get=async()=>{if(!data){let stored=(await chrome.storage.local.get('rcState')).rcState;data=stored?.version===1?{...fresh(),...stored,settings:{...DEFAULT,...stored.settings}}:fresh();}return data;};
+const persist=async()=>{await chrome.storage.local.set({rcState:data});};
+const token=async()=>String((await chrome.storage.session.get('rcToken')).rcToken||'');
+const username=(s)=>typeof s==='string'&&/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(s.trim())?s.trim().toLowerCase():'';
+function topics(value){return [...new Set((Array.isArray(value)?value: String(value||'').split(/[\s,]+/)).map(t=>String(t).trim().toLowerCase()).filter(t=>/^[a-z0-9][a-z0-9-]{0,49}$/.test(t)))].slice(0,12);}
+function date(days){return new Date(Date.now()-days*DAY).toISOString().slice(0,10);}
+function errorMessage(e){return String(e.message||e).slice(0,200);}
+function note(s){if(!data.notices.includes(s))data.notices.push(s);}
+class ApiError extends Error{constructor(message,status=0){super(message);this.status=status;}}
+async function api(path,params={},headers={}){
+  if(!path.startsWith('/')||path.startsWith('//'))throw new Error('Bad API path');
+  const now=Date.now(),bucket=path.startsWith('/search/')?'search':'core',rate=data.rate[bucket]||{};
+  if(rate.blockUntil>now)throw new ApiError('Лимит GitHub API. Повтори после '+new Date(rate.blockUntil).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}),429);
+  const url=new URL(API+path);for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
+  const auth=await token();
+  let response;try {response=await fetch(url,{headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(auth?{Authorization:'Bearer '+auth}:{}),...headers},signal:AbortSignal.timeout(14000),redirect:'error'});}catch(e){throw new ApiError('Не удалось связаться с GitHub. Проверь интернет.',0);}
+  const remain=response.headers.get('x-ratelimit-remaining'),reset=Number(response.headers.get('x-ratelimit-reset'))*1000;
+  data.rate[bucket]={remaining:remain===null?null:Number(remain),reset};
+  if(response.status===429||response.status===403){const retry=Number(response.headers.get('retry-after'))*1000;data.rate[bucket].blockUntil=retry?now+retry:remain==='0'&&reset>now?reset+1000:now+60000;throw new ApiError('GitHub ограничил запросы. Подожди и повтори.',response.status);}
+  if(!response.ok)throw new ApiError(response.status===401?'Токен GitHub недействителен. Проверь настройки.':response.status===404?'Профиль или ресурс GitHub не найден.':'Ошибка GitHub API ('+response.status+').',response.status);
+  if(remain==='0'&&reset>now)data.rate[bucket].blockUntil=reset+1000;
+  return response.json();
+}
+function resetProfile({clearFeedback=true}={}){
+  data.profile={stars:[],own:[],time:0};data.pool={};data.queries={};data.collabTime=0;data.needsExpand=true;data.seenVisits={};data.notices=[];
+  if(clearFeedback)data.feedback={};
+}
+function recommendationProfile(){return E.profile(data.profile.stars,data.profile.own,data.feedback,data.settings.topics);}
+async function syncProfile(force=false){
+  if(!data.settings.username)return;
+  if(!force&&Date.now()-data.profile.time<6*HOUR)return;
+  const u=data.settings.username,stars=[],own=[];
+  try {
+    let path='/users/'+encodeURIComponent(u)+'/starred';
+    if(await token()){try{const me=await api('/user');if(me.login?.toLowerCase()===u)path='/user/starred';}catch(e){note(errorMessage(e));if(e.status===401)throw e;}}
+    const pages=(await token())?5:3;
+    for(let page=1;page<=pages;page++){
+      const rows=await api(path,{per_page:100,page,sort:'created',direction:'desc'},{Accept:'application/vnd.github.star+json'});
+      if(!Array.isArray(rows))break;
+      for(const row of rows){const r=E.normalize({...row.repo||row,starred_at:row.starred_at});if(r&&!r.private)stars.push(r);}
+      if(rows.length<100)break;
+    }
+    try{const rows=await api('/users/'+encodeURIComponent(u)+'/repos',{per_page:100,sort:'pushed',direction:'desc',type:'owner'});for(const row of rows||[]){const r=E.normalize(row);if(r&&!r.private&&!r.fork)own.push(r);}}catch(e){note(errorMessage(e));}
+    data.profile={stars,own,time:Date.now()};
+    if(!stars.length&&!own.length)note('Публичные звёзды и проекты не найдены. Добавь темы интересов или проверь имя пользователя.');
+  }catch(e){note(errorMessage(e));if(stars.length)data.profile.stars=stars;data.profile.time=Date.now()-5*HOUR-50*60000;}
+}
+function searchSpecs(p,mode,language){
+  const base='fork:false archived:false is:public',lang=language?' language:'+JSON.stringify(language):'',active=' pushed:>'+date(365);
+  const specs=[];
+  const add=(q,sort='stars',source='Поиск GitHub')=>{if(!specs.some(x=>x.q===q&&x.sort===sort))specs.push({q,sort,source});};
+  let special=mode==='new'?' created:>'+date(365)+' stars:>4':mode==='small'?' stars:5..1000':' stars:>20';
+  for(const t of p.topTopics.slice(0,5))add(base+' topic:'+t+special+active+lang,'stars','Тема '+t);
+  if(!language)for(const l of p.topLanguages.slice(0,3))add(base+' language:'+JSON.stringify(l)+special+active,'stars','Язык '+l);
+  add(base+special+active+lang,'stars','Активные проекты');
+  if(mode==='for-you')add(base+' created:>'+date(180)+' stars:>15'+active+lang,'stars','Новые проекты');
+  add(base+special+active+lang,'updated','Недавно обновлены');
+  return specs;
+}
+async function expand(p,mode,language,maxPages){
+  const specs=searchSpecs(p,mode,language);
+  // Interleave channels rather than consuming all pages from a single query.
+  let attempts=0,added=0;
+  while(attempts<maxPages){
+    const choices=specs.map(s=>({...s,k:s.q+'|'+s.sort})).filter(s=>!data.queries[s.k]?.done);
+    if(!choices.length)break;
+    choices.sort((a,b)=>(data.queries[a.k]?.page||0)-(data.queries[b.k]?.page||0));
+    const s=choices[0],page=(data.queries[s.k]?.page||0)+1;
+    attempts++;
+    try{const result=await api('/search/repositories',{q:s.q,sort:s.sort,order:'desc',per_page:40,page});
+      const items=Array.isArray(result.items)?result.items:[];E.merge(data.pool,items,s.source);added+=items.length;
+      data.queries[s.k]={page,done:items.length<40||page>=Math.min(25,Math.ceil((result.total_count||0)/40)),time:Date.now()};
+      if(result.incomplete_results)note('Часть поиска GitHub неполная; лента использует полученные результаты.');
+    }catch(e){note(errorMessage(e));if(e.status===422){data.queries[s.k]={page,done:true,time:Date.now()};continue;}break;}
+  }
+  if(Object.keys(data.pool).length>2600){const entries=Object.entries(data.pool);data.pool=Object.fromEntries(entries.slice(-2200));}
+  return added;
+}
+async function collaborative(p){
+  if(!data.settings.collaborative||Date.now()-data.collabTime<DAY)return;
+  const seeds=data.profile.stars.filter(r=>r.stargazers_count>=15&&r.stargazers_count<=30000).slice(0,2);
+  if(!seeds.length){data.collabTime=Date.now();return;}
+  const neighbors=new Map(),mine=new Set(data.profile.stars.map(E.key));
+  try{
+    for(const s of seeds){const users=await api('/repos/'+s.full_name.split('/').map(encodeURIComponent).join('/')+'/stargazers',{per_page:30});
+      for(const user of users||[]){const login=username(user.login);if(login&&login!==data.settings.username)neighbors.set(login,(neighbors.get(login)||0)+1);}}
+    const ordered=[...neighbors].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,3);
+    const aggregate=new Map();
+    for(const [u] of ordered){const rows=await api('/users/'+encodeURIComponent(u)+'/starred',{per_page:100,sort:'created',direction:'desc'});const repos=(rows||[]).map(E.normalize).filter(Boolean);
+      const overlap=repos.filter(r=>mine.has(E.key(r))).length;if(!overlap)continue;
+      const weight=E.clamp(overlap/Math.sqrt(Math.max(1,mine.size)*Math.max(1,repos.length))*5);
+      for(const r of repos){if(mine.has(E.key(r)))continue;const k=E.key(r),old=aggregate.get(k);aggregate.set(k,{r,co:1-(1-(old?.co||0))*(1-weight)});}
+    }
+    for(const {r,co} of aggregate.values())E.merge(data.pool,[r],'Общие звёзды',co);
+    data.collabTime=Date.now();
+  }catch(e){note(errorMessage(e));data.collabTime=Date.now()-DAY+HOUR;}
+}
+function stats(){const p=recommendationProfile();return {username:data.settings.username,stars:data.profile.stars.length,own:data.profile.own.length,topics:p.topTopics,languages:p.topLanguages,signals:p.signalCount,pool:Object.keys(data.pool).length,saved:Object.values(data.feedback).filter(x=>x.saved).length,settings:data.settings,rate:data.rate,notices:data.notices.slice(-4),profileTime:data.profile.time};}
+function cleanup(){
+  const now=Date.now();for(const [k,v] of Object.entries(data.queries))if(now-v.time>DAY)delete data.queries[k];
+  for(const [k,v] of Object.entries(data.seenVisits))if(now-v>7*DAY)delete data.seenVisits[k];
+  const feedback=Object.entries(data.feedback);if(feedback.length>1800){for(const [k] of feedback.filter(([,v])=>!v.saved&&!v.liked&&!v.hidden).sort((a,b)=>a[1].time-b[1].time).slice(0,feedback.length-1500))delete data.feedback[k];}
+}
+function feedbackView(k){const f=data.feedback[k]||{};return {liked:!!f.liked,saved:!!f.saved,hidden:!!f.hidden};}
+async function batch(msg){
+  data.notices=[];cleanup();
+  const mode=['for-you','new','small','saved'].includes(msg.mode)?msg.mode:'for-you';
+  const language=typeof msg.language==='string'?msg.language.slice(0,60):'';
+  const exclude=Array.isArray(msg.exclude)?msg.exclude.filter(x=>typeof x==='string').slice(0,3000):[];
+  if(mode==='saved'){
+    const rows=Object.values(data.feedback).filter(x=>x.saved&&!exclude.includes(E.key(x.repo))&&(!language||x.repo.language===language)).sort((a,b)=>b.time-a.time);
+    return {items:rows.slice(0,12).map(f=>({repo:f.repo,reasons:['Сохранено в твою коллекцию'],feedback:feedbackView(E.key(f.repo)),components:{}})),hasMore:rows.length>12,stats:stats()};
+  }
+  await syncProfile(!!msg.force);
+  let p=recommendationProfile();
+  const opts={mode,language,exclude,limit:12};
+  let rows=E.rank(Object.values(data.pool),p,{...opts,limit:24});
+  if(rows.length<24||msg.force||data.needsExpand){await expand(p,mode,language,rows.length<12||msg.force||data.needsExpand?3:1);data.needsExpand=false;}
+  if(mode==='for-you'&&(rows.length<24||msg.force||data.collabTime===0)){await collaborative(p);}
+  rows=E.rank(Object.values(data.pool),p,{...opts,limit:24});
+  const specs=searchSpecs(p,mode,language),canSearch=specs.some(s=>!data.queries[s.q+'|'+s.sort]?.done);
+  const blocked=(data.rate.search?.blockUntil||0)>Date.now();
+  return {items:rows.slice(0,12).map(r=>({...r,feedback:feedbackView(E.key(r.repo))})),hasMore:rows.length>12||(canSearch&&!blocked&&rows.length>0),stats:stats(),retry:blocked||(!rows.length&&data.notices.length>0)};
+}
+async function handle(msg,sender){
+  await get();const fromOptions=sender.url?.startsWith(chrome.runtime.getURL(''));
+  if(!msg||typeof msg.type!=='string')throw new Error('Invalid message');
+  switch(msg.type){
+    case 'init':{const detected=username(msg.detected);if(!data.settings.username&&detected){data.settings.username=detected;await persist();}return stats();}
+    case 'settings':{
+      const next=msg.settings||{},u=username(next.username??data.settings.username);
+      if(next.username?.trim()&&!u)throw new Error('Некорректное имя GitHub.');
+      if(u!==data.settings.username){resetProfile();data.settings.username=u;}
+      if(next.topics!==undefined){const t=topics(next.topics);if(t.join(',')!==data.settings.topics.join(','))data.needsExpand=true;data.settings.topics=t;}
+      if(typeof next.collaborative==='boolean'&&next.collaborative!==data.settings.collaborative){data.settings.collaborative=next.collaborative;data.collabTime=0;data.needsExpand=true;if(!next.collaborative){for(const [k,c] of Object.entries(data.pool)){c.sources=c.sources.filter(x=>x!=='Общие звёзды');c.co=0;if(!c.sources.length)delete data.pool[k];}}}
+      if(typeof next.visits==='boolean')data.settings.visits=next.visits;
+      return stats();
+    }
+    case 'batch':return batch(msg);
+    case 'feedback':{
+      const r=E.normalize(msg.repo),action=msg.action;if(!r||r.private||!['liked','saved','hidden','opened'].includes(action))throw new Error('Неверный сигнал.');
+      const k=E.key(r);const f=data.feedback[k]||{repo:r};
+      f[action]=typeof msg.value==='boolean'?msg.value:!f[action];f.repo=r;f.time=Date.now();data.feedback[k]=f;
+      if(!f.liked&&!f.saved&&!f.hidden&&!f.opened&&!f.visited)delete data.feedback[k];return {feedback:feedbackView(k),stats:stats()};
+    }
+    case 'visit':{
+      if(!data.settings.visits)return {};
+      const name=String(msg.repo||'');if(!/^[\w.-]+\/[\w.-]+$/.test(name))return {};
+      const k=name.toLowerCase();
+      if(data.seenVisits[k]&&Date.now()-data.seenVisits[k]<DAY)return {};
+      data.seenVisits[k]=Date.now();
+      try{const r=data.pool[k]?.repo||E.normalize(await api('/repos/'+name.split('/').map(encodeURIComponent).join('/')));if(r&&!r.private){const f=data.feedback[k]||{repo:r};f.visited=true;f.time=Date.now();data.feedback[k]=f;}}catch{}
+      return {};
+    }
+    case 'options':if(fromOptions)return {...stats(),hasToken:!!await token()};break;
+    case 'token':if(fromOptions){
+      const t=String(msg.token||'').trim();if(t.length>512)throw new Error('Некорректный токен.');
+      if(t){const res=await fetch(API+'/user',{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+t},redirect:'error',signal:AbortSignal.timeout(12000)});if(!res.ok)throw new Error('GitHub не принял токен ('+res.status+').');await chrome.storage.session.set({rcToken:t});}
+      else await chrome.storage.session.remove('rcToken');
+      data.rate={};data.profile.time=0;return {...stats(),hasToken:!!t};
+    }break;
+    case 'reset':if(fromOptions){const s=data.settings;data=fresh();data.settings=s;return stats();}break;
+    case 'openOptions':await chrome.runtime.openOptionsPage();return {};
+  }
+  throw new Error('Неизвестная команда.');
+}
+chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
+  if(sender.id!==chrome.runtime.id)return false;
+  queue=queue.then(async()=>{try{const result=await handle(message,sender);await persist();sendResponse({ok:true,result});}catch(e){try{if(data)await persist();}catch{}sendResponse({ok:false,error:errorMessage(e)});}});
+  return true;
+});
+chrome.action.onClicked.addListener(tab=>{
+  if(tab.url?.startsWith('https://github.com/'))chrome.tabs.sendMessage(tab.id,{type:'openFeed'}).catch(()=>chrome.tabs.update(tab.id,{url:'https://github.com/?repocurrent=1'}));
+  else chrome.tabs.create({url:'https://github.com/?repocurrent=1'});
+});
+chrome.runtime.onInstalled.addListener(()=>{chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'}).catch(()=>{});});
