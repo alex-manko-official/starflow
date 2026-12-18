@@ -14,7 +14,7 @@ const demo=output?require('./demo.cjs'):null;
  console.log('Extension worker ready');
  if(demo)await worker.evaluate(demo.sampleAPI);
  else await worker.evaluate(()=>{
-   const mock=(name,i=0)=>({id:Math.abs([...name].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0),0)),full_name:name,description:'A thoughtfully built toolkit for fast developer workflows, automation, and productive terminals.',language:i%3===0?'Rust':i%3===1?'Python':'TypeScript',topics:i%3===0?['cli','terminal','rust']:i%3===1?['automation','developer-tools']:['developer-tools','typescript'],stargazers_count:120+i*75,forks_count:14+i,created_at:'2026-04-04T00:00:00Z',pushed_at:'2026-12-17T00:00:00Z'});
+   const mock=(name,i=0)=>({id:Math.abs([...name].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0),0)),full_name:name,description:'A thoughtfully built toolkit for fast developer workflows, automation, and productive terminals.',language:i%3===0?'Rust':i%3===1?'Python':'TypeScript',topics:i%3===0?['cli','terminal','rust']:i%3===1?['automation','developer-tools']:['developer-tools','typescript'],stargazers_count:120+i*75,forks_count:14+i,created_at:new Date(Date.now()-40*864e5).toISOString(),pushed_at:new Date().toISOString()});
    globalThis.fetch=async input=>{
       const u=new URL(String(input)),p=u.pathname,page=Number(u.searchParams.get('page')||1);
       let body=[];
@@ -46,7 +46,20 @@ const demo=output?require('./demo.cjs'):null;
  assert.equal(await page.locator('aside').isVisible(),true);
  assert.match(await html('.profile'),/@demo/);
  assert.doesNotMatch(await html('.feed'),/favorite-cli/);
+ await wait('.welcome:not([hidden])');
+ await click('.interest');
+ await wait('.interest[aria-pressed=true]');
+ await click('.skip');
+ await wait('.welcome[hidden]');
  if(demo){await demo.record({page,wait,cdp,output});return;}
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.keyboard.press('j');
+ await wait('.repo-card:first-child .repo-title:focus');
+ await page.keyboard.press('j');
+ await wait('.repo-card:nth-child(2) .repo-title:focus');
+ await page.keyboard.press('k');
+ await wait('.repo-card:first-child .repo-title:focus');
+ await page.evaluate(()=>window.scrollTo(0,0));
  await click('.repo-card:first-child .saved');
  await wait('.saved[aria-pressed=true]');
  await click('[data-view=saved]');
@@ -70,6 +83,20 @@ const demo=output?require('./demo.cjs'):null;
  await page.evaluate(()=>{history.pushState({},'', '/');document.dispatchEvent(new Event('turbo:load'));});
  await wait('.repo-card');
  assert.equal(await page.locator('#starflow-root').count(),1);
- console.log('MV3 integration OK: inline mounting, saving, dashboard, feedback, undo, scrolling and navigation');
+ await wait('.welcome[hidden]');
+ await page.evaluate(()=>window.scrollTo(0,0));
+ async function mode(value){
+   const nodeId=await wait('select[aria-label="Filter repositories"]');
+   const {object}=await cdp.send('DOM.resolveNode',{nodeId});
+   await cdp.send('Runtime.callFunctionOn',{objectId:object.objectId,functionDeclaration:"function(v){this.value=v;this.dispatchEvent(new Event('change'));}",arguments:[{value}]});
+ }
+ await mode('weekly');
+ await wait('.repo-card:nth-child(7)');
+ assert.equal(await query('.repo-card:nth-child(8)'),0);
+ assert.equal(await query('.similar'),0);
+ await mode('trending');
+ await wait('.repo-card');
+ assert.match(await html('.feed'),/Star pace since launch/);
+ console.log('MV3 integration OK: onboarding, J and K, weekly picks, trending, inline mounting, saving, dashboard, feedback, undo, scrolling and navigation');
  }finally{await ctx.close();await fs.rm(profile,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

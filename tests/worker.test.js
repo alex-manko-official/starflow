@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const path=require('node:path');
 const src=path.resolve(__dirname,'..');
 function mockRepo(name,i=0,over={}){return {id:name,full_name:name,language:i%2?'Rust':'Python',topics:i%2?['cli','terminal']:['ml','automation'],description:'Developer workflow tools and automation',stargazers_count:50+i,created_at:new Date(Date.now()-40*864e5).toISOString(),pushed_at:new Date().toISOString(),...over};}
-function harness(){
+function harness(override){
  const local={},session={},requests=[],events={};let responseError=0;
  const storage=state=>({get:async k=>({[k]:structuredClone(state[k])}),set:async o=>Object.assign(state,structuredClone(o)),remove:async k=>delete state[k],setAccessLevel:async()=>{}});
  const chrome={storage:{local:storage(local),session:storage(session)},runtime:{id:'test-id',getURL:s=>'chrome-extension://test-id/'+s,onMessage:{addListener:fn=>events.message=fn},onInstalled:{addListener:fn=>events.installed=fn},openOptionsPage:async()=>{}},action:{onClicked:{addListener:fn=>events.action=fn}},tabs:{}};
@@ -24,6 +24,7 @@ function harness(){
      body={encoding:'base64',content:Buffer.from('# CLI 🚀\n<img src="x">[Details](https://example.org) '+'.'.repeat(3000)).toString('base64')};
    }
    else if(p.startsWith('/repos/'))body=mockRepo(p.slice(7));
+   body=override?.(p,body)??body;
    return new Response(JSON.stringify(body),{status:200,headers:{'x-ratelimit-remaining':'99','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+3600)}});
  };
  const context=vm.createContext({atob,TextDecoder,chrome,fetch,URL,AbortSignal,Response,console,structuredClone,setTimeout,clearTimeout});
@@ -175,4 +176,78 @@ test('the reading switch restores baseline scores and hints never reach storage 
  await h.ask('settings',{settings:{readingTime:false}});
  const second=(await h.ask('batch',args)).result;
  assert.ok(second.items.length&&second.items.every(x=>x.components.attention===0));
+});
+
+test('welcome is optional and a cold start mixes three sources and languages',async()=>{
+ const h=harness();
+ assert.equal((await h.ask('init',{detected:'newbie'})).result.welcome,true);
+ const page=(await h.ask('batch')).result;
+ const queries=h.requests.filter(x=>x.q).map(x=>x.q);
+ assert.equal(queries.length,3);
+ assert.ok(queries.some(q=>q.includes('topic:'))&&queries.some(q=>q.includes('created:')));
+ assert.equal(new Set(page.items.slice(0,2).map(x=>x.repo.language)).size,2);
+ await h.ask('settings',{settings:{welcome:false,topics:['cli','Rust','cli']}});
+ const next=harness();next.local.rcState=h.local.rcState;
+ const state=(await next.ask('init',{detected:'newbie'})).result;
+ assert.equal(state.welcome,false);assert.deepEqual(state.settings.topics,['cli','rust']);
+});
+test('warm Home serves fresh local cards before any network call, even offline',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});
+ const first=(await h.ask('batch')).result.items;
+ await h.ask('feedback',{repo:first[0].repo,action:'hidden',value:true});
+ const next=harness();next.local.rcState=h.local.rcState;next.fail(429);
+ const home=(await next.ask('init',{detected:'demo',home:true})).result;
+ assert.equal(next.requests.length,0);assert.equal(home.cached.length,12);
+ assert.ok(home.cached.every(x=>x.repo.full_name!==first[0].repo.full_name));
+ assert.equal((await next.ask('init',{detected:'other',home:true})).result.cached.length,0);
+ assert.equal((await next.ask('init',{detected:'demo'})).result.cached.length,0);
+ await next.ask('warm',{detected:'demo'});assert.equal(next.requests.length,0);
+});
+test('weekly selection persists in order, honors filters and hides, then rolls over on Monday UTC',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});
+ const weekly=async (worker,language='')=>(await worker.ask('batch',{mode:'weekly',language})).result;
+ const week=await weekly(h);assert.equal(week.items.length,7);assert.equal(week.hasMore,false);
+ const t=new Date(h.local.rcState.weekly.start);
+ assert.equal(t.getUTCDay(),1);assert.equal(t.getUTCHours(),0);
+ const next=harness();next.local.rcState=h.local.rcState;
+ assert.deepEqual((await weekly(next)).items,week.items);
+ assert.deepEqual((await weekly(next,'Rust')).items,week.items.filter(x=>x.repo.language==='Rust'));
+ await next.ask('feedback',{repo:week.items[1].repo,action:'hidden',value:true});
+ assert.deepEqual((await weekly(next)).items,week.items.filter((_,i)=>i!==1));
+ const future=harness();future.local.rcState=next.local.rcState;future.local.rcState.weekly.start-=7*864e5;
+ await weekly(future);assert.equal(future.local.rcState.weekly.start,t.getTime());
+});
+test('following is opt-in, samples three users daily, drops private data and clears on opt-out',async()=>{
+ const h=harness(p=>{
+   if(p==='/users/demo/following')return Array.from({length:6},(_,i)=>({login:'friend'+i}));
+   if(p.startsWith('/users/friend'))return [mockRepo('shared/project',1),mockRepo('shared/private',1,{private:true})];
+ });
+ await h.ask('init',{detected:'demo'});await h.ask('batch');
+ assert.ok(!h.requests.some(r=>r.p.endsWith('/following')));
+ await h.ask('settings',{settings:{following:true}});
+ await h.ask('batch');await h.ask('batch');
+ assert.deepEqual(Object.keys(h.local.rcState.followPool),['shared/project']);
+ assert.equal(h.requests.filter(r=>r.p.startsWith('/users/friend')).length,3);
+ assert.equal(h.requests.filter(r=>r.p.endsWith('/following')).length,1);
+ await h.ask('settings',{settings:{following:false}});
+ assert.deepEqual(h.local.rcState.followPool,{});
+ assert.equal((await h.ask('readme',{id:'shared/project'})).ok,false);
+});
+test('trending requests recent launches and explains estimates separately from observed growth',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});await h.ask('batch');
+ const trend=(await h.ask('batch',{mode:'trending'})).result;
+ assert.ok(h.requests.some(r=>r.q?.includes('created:>')));
+ assert.ok(trend.items.length&&trend.items.every(x=>x.reasons[0]==='Star pace since launch'));
+ const E=require('../recommender.js'),now=Date.now(),day=864e5;
+ const old=mockRepo('old/rising',1,{created_at:new Date(now-300*day).toISOString()});
+ const observed={repo:E.normalize(old),baseTime:now-2*day,observed:now,baseStars:20};
+ const rows=E.rank([observed,{...observed,repo:E.normalize({...old,full_name:'old/flat'}),baseStars:80},mockRepo('old/no-data',1,{created_at:old.created_at})],E.profile([],[]),{mode:'trending',now});
+ assert.equal(rows.length,1);assert.equal(rows[0].reasons[0],'Recent star growth');
+});
+test('two recent batches suppress a repeat, with a bounded lifetime and stale project filter',()=>{
+ const E=require('../recommender.js'),now=Date.now(),day=864e5;
+ const pool=[E.normalize(mockRepo('demo/repeat')),E.normalize(mockRepo('demo/old',1,{pushed_at:new Date(now-380*day).toISOString()}))];
+ const history=[1,2].map(n=>({time:now-n*day,keys:['demo/repeat']}));
+ assert.deepEqual(E.rank(pool,E.profile([],[]),{now,history}),[]);
+ assert.equal(E.rank(pool,E.profile([],[]),{now:now+2*day,history}).length,1);
 });
