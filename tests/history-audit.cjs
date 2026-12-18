@@ -21,10 +21,13 @@ const rules=[
  ['private network',/\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/],
  ['sensitive file',/(?:^|\/)(?:\.env(?:\..*)?|id_(?:rsa|ed25519)|\.npmrc|\.netrc|credentials\.json|[^/]+\.(?:pem|pfx|p12|key))$/i]
 ];
-// Only the exact reviewed PNG contains the verified CA contact in its C2PA
-// certificates. Changing even one byte requires a new review. Other checks
-// still run on the full image, including its embedded metadata.
-const reviewedBanner='66d46fc2ece49527e009a71c62e4441a792ae1342c959e297e9568ff972923e9';
+// These two PNGs have the same public CA contact in the same three C2PA
+// certificates. Any other byte sequence must be reviewed independently.
+// Only the email match is classified here. All other rules still apply.
+const reviewedBanners=new Set([
+ '66d46fc2ece49527e009a71c62e4441a792ae1342c959e297e9568ff972923e9', // Sunset
+ '9ac7e650342724b32c749b59c3e2566b6ce7dc1c8999c7424dc973910871a9a8'  // Retro
+]);
 function inspect(id,s,identity=false,publicCertificate=false){
  for(const [label,re] of rules){
   if(identity&&label==='email')continue;
@@ -60,7 +63,7 @@ for(const oid of files){
  // Inspect embedded textual metadata as well as plain-text files.
  const binary=bytes.includes(0);
  if(binary)images++;
- const reviewed=binary&&require('node:crypto').createHash('sha256').update(bytes).digest('hex')===reviewedBanner;
+ const reviewed=binary&&reviewedBanners.has(require('node:crypto').createHash('sha256').update(bytes).digest('hex'));
  inspect(oid,binary?bytes.toString('latin1').replace(/[^\x20-\x7e]{1,}/g,'\n'):bytes.toString(),false,reviewed);
 }
 const masked=[...emails].filter(maskedEmail).length;
