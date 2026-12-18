@@ -5,7 +5,7 @@ const root=document.createElement('div');root.id='repocurrent-root';
 document.documentElement.append(root);
 const shadow=root.attachShadow({mode:'closed'});
 const style=document.createElement('link');style.rel='stylesheet';style.href=chrome.runtime.getURL('feed.css');shadow.append(style);
-const mount=document.createElement('div');mount.className='rc';shadow.append(mount);
+const mount=document.createElement('div');mount.className='rc';mount.lang='en';shadow.append(mount);
 const icons={
  logo:'<path d="M4 6h16M4 12h12M4 18h8"/><circle cx="19" cy="18" r="1.7" fill="currentColor" stroke="none"/>',
  compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
@@ -29,38 +29,38 @@ function el(tag,cls='',txt=''){const e=document.createElement(tag);if(cls)e.clas
 function btn(cls,txt,ic,fn){const b=el('button',cls);b.type='button';if(ic)b.append(icon(ic));if(txt)b.append(document.createTextNode(txt));if(fn)b.addEventListener('click',fn);return b;}
 function labelButton(b,label){b.title=label;b.setAttribute('aria-label',label);return b;}
 function append(parent,...children){parent.append(...children);return parent;}
-async function call(type,extra={}){const ans=await chrome.runtime.sendMessage({type,...extra});if(!ans?.ok)throw new Error(ans?.error||'Расширение не отвечает. Перезагрузи страницу.');return ans.result;}
+async function call(type,extra={}){const ans=await chrome.runtime.sendMessage({type,...extra});if(!ans?.ok)throw new Error(ans?.error||'The extension is not responding. Reload this page and try again.');return ans.result;}
 const detected=()=>document.querySelector('meta[name="user-login"]')?.content||document.querySelector('meta[name="actor-login"]')?.content||'';
 const langColors={JavaScript:'#eed657',TypeScript:'#5a9cf5',Python:'#6ca6d4',Rust:'#e38966',Go:'#5dd4e5',Java:'#d4a47b',Ruby:'#e67370',C:'#9aa5b7','C++':'#ed80a1','C#':'#85d277',Shell:'#a8d26e',Swift:'#ef9271',Kotlin:'#b18cf4',HTML:'#eb997f',CSS:'#a38beb',Vue:'#71d1ab',Dart:'#75c5fa'};
 const number=n=>Intl.NumberFormat('en',{notation:n>=1000?'compact':'standard',maximumFractionDigits:1}).format(n);
-function since(value){let d=Math.max(0,Math.floor((Date.now()-Date.parse(value))/864e5));return !Number.isFinite(d)?'—':d===0?'сегодня':d<30?d+' дн. назад':d<365?Math.floor(d/30)+' мес. назад':Math.floor(d/365)+' г. назад';}
+function since(value){let d=Math.max(0,Math.floor((Date.now()-Date.parse(value))/864e5));return !Number.isFinite(d)?'—':d===0?'today':d<30?d+'d ago':d<365?Math.floor(d/30)+'mo ago':Math.floor(d/365)+'y ago';}
 let panel,scrollBox,feed,side,notice,status,observer,settingsDialog,toast,mode='for-you',language='',stats=null,seen=new Set(),busy=false,hasMore=true,epoch=0,open=false,settingsOpen=false,lastFocus=null,prevOverflow='',tombstones=[],pendingReload=false,pendingForce=false;
-const launcher=btn('launcher','Лента', 'logo',()=>openFeed());launcher.setAttribute('aria-label','Открыть RepoCurrent');mount.append(launcher);
+const launcher=btn('launcher','Feed', 'logo',()=>openFeed());launcher.setAttribute('aria-label','Open RepoCurrent');mount.append(launcher);
 let menuBtn,profileInput,topicInput,collabCheck,visitCheck,selectLang,tabButtons={};
-const modeTitle={'for-you':'Для тебя','new':'Недавние проекты','small':'Небольшие проекты','saved':'Сохранённое'};
-const modeSubtitle={'for-you':'Новые репозитории на основе твоих интересов.','new':'Репозитории, созданные за последний год.','small':'От 5 до 1 000 звёзд — находки, которые легко пропустить.','saved':'Твоя локальная коллекция интересных проектов.'};
-function showToast(message,undo){if(!toast)return;toast.replaceChildren(el('span','',message));if(undo)toast.append(btn('textbtn','Отменить',null,undo));toast.hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>toast.hidden=true,6500);}
+const modeTitle={'for-you':'For you','new':'New projects','small':'Hidden gems','saved':'Saved'};
+const modeSubtitle={'for-you':'Discover repositories that match your interests.','new':'Repositories created in the past year.','small':'Explore projects with 5 to 1,000 stars.','saved':'Repositories you saved on this device.'};
+function showToast(message,undo){if(!toast)return;toast.replaceChildren(el('span','',message));if(undo)toast.append(btn('textbtn','Undo',null,undo));toast.hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>toast.hidden=true,6500);}
 function createUI(){
   panel=el('section','panel');panel.setAttribute('aria-label','RepoCurrent');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
   panel.tabIndex=-1;
   const header=el('header','header'),brand=append(el('div','brand'),append(el('span','brand-mark'),icon('logo',26)),append(el('div','brand-text'),el('strong','','RepoCurrent'),el('span','','GitHub discovery')));
-  menuBtn=labelButton(btn('icon-btn mobile-only','', 'menu',()=>side.classList.toggle('mobile-open')),'Меню');
-  const headActions=append(el('div','head-actions'),menuBtn,labelButton(btn('icon-btn','', 'refresh',()=>reload(true)),'Обновить профиль и ленту'),labelButton(btn('icon-btn','', 'settings',()=>toggleSettings(true)),'Настройки'),labelButton(btn('icon-btn close-btn','', 'close',closeFeed),'Закрыть ленту'));
+  menuBtn=labelButton(btn('icon-btn mobile-only','', 'menu',()=>side.classList.toggle('mobile-open')),'Menu');
+  const headActions=append(el('div','head-actions'),menuBtn,labelButton(btn('icon-btn','', 'refresh',()=>reload(true)),'Refresh profile and feed'),labelButton(btn('icon-btn','', 'settings',()=>toggleSettings(true)),'Settings'),labelButton(btn('icon-btn close-btn','', 'close',closeFeed),'Close feed'));
   header.append(brand,headActions);
   const body=el('div','body');side=el('aside','sidebar');
-  const nav=el('nav','nav');nav.setAttribute('aria-label','Разделы ленты');
+  const nav=el('nav','nav');nav.setAttribute('aria-label','Feed sections');
   for(const [m,i] of [['for-you','compass'],['new','spark'],['small','star'],['saved','bookmark']]){const b=btn('nav-btn',modeTitle[m],i,()=>setMode(m));b.append(el('span','nav-indicator'));tabButtons[m]=b;nav.append(b);}
   const profile=el('div','profile-section');profile.id='rc-profile';
   side.append(nav,el('div','side-rule'),profile);
-  const info=append(el('div','side-footer'),el('span','local-dot'),' Локальная персонализация',append(el('button','plain-link','Как это работает'),icon('chevron',14)));
+  const info=append(el('div','side-footer'),el('span','local-dot'),' Personalized on this device',append(el('button','plain-link','Personalization settings'),icon('chevron',14)));
   info.querySelector('button').addEventListener('click',()=>toggleSettings(true));side.append(info);
   scrollBox=el('main','scroll');scrollBox.tabIndex=0;
   const inner=el('div','inner');
   const hero=el('div','hero');hero.id='rc-hero';
-  const filters=el('div','filter-row');selectLang=el('select','language-select');selectLang.setAttribute('aria-label','Язык программирования');selectLang.addEventListener('change',()=>{language=selectLang.value;reload();});
-  filters.append(append(el('label','filter-label'),el('span','','Язык'),selectLang),el('span','feed-count'));
+  const filters=el('div','filter-row');selectLang=el('select','language-select');selectLang.setAttribute('aria-label','Programming language');selectLang.addEventListener('change',()=>{language=selectLang.value;reload();});
+  filters.append(append(el('label','filter-label'),el('span','','Language'),selectLang),el('span','feed-count'));
   notice=el('div','notice');notice.hidden=true;notice.setAttribute('role','status');
-  feed=el('div','feed');feed.setAttribute('aria-label','Репозитории');
+  feed=el('div','feed');feed.setAttribute('aria-label','Repositories');
   status=el('div','feed-status');status.setAttribute('aria-live','polite');
   const sentinel=el('div','sentinel');sentinel.setAttribute('aria-hidden','true');
   inner.append(hero,filters,notice,feed,status,sentinel);scrollBox.append(inner);
@@ -74,36 +74,36 @@ function createUI(){
 }
 function renderHero(){
  const hero=panel.querySelector('#rc-hero');hero.replaceChildren();
- const h=append(el('div','hero-title'),el('p','eyebrow','ОТКРЫВАЙ НОВОЕ'),el('h1','',modeTitle[mode]),el('p','subtitle',modeSubtitle[mode]));
+ const h=append(el('div','hero-title'),el('p','eyebrow','EXPLORE GITHUB'),el('h1','',modeTitle[mode]),el('p','subtitle',modeSubtitle[mode]));
  const graphic=append(el('div','hero-icon'),icon(mode==='saved'?'bookmark':mode==='small'?'star':mode==='new'?'spark':'compass',36));hero.append(h,graphic);
  Object.entries(tabButtons).forEach(([m,b])=>{b.classList.toggle('active',mode===m);b.setAttribute('aria-current',mode===m?'page':'false');});
 }
 function renderStats(){
  if(!stats)return;const profile=panel.querySelector('#rc-profile');profile.replaceChildren();
  const s=stats;
- profile.append(el('div','section-label','ТВОЙ ПРОФИЛЬ'),append(el('div','profile-user'),el('span','avatar',(s.username||'G').slice(0,2).toUpperCase()),append(el('div','profile-user-text'),el('strong','',s.username?'@'+s.username:'Гостевой режим'),el('span','',s.username?(s.profileTime?'Синхронизирован':'Ожидает синхронизации'):'Добавь имя GitHub'))));
- const counts=append(el('div','profile-counts'),append(el('div'),el('strong','',number(s.stars)),el('span','','Звёзды')),append(el('div'),el('strong','',number(s.own)),el('span','','Проекты')),append(el('div'),el('strong','',number(s.saved)),el('span','','Сохранено')));
+ profile.append(el('div','section-label','YOUR PROFILE'),append(el('div','profile-user'),el('span','avatar',(s.username||'G').slice(0,2).toUpperCase()),append(el('div','profile-user-text'),el('strong','',s.username?'@'+s.username:'Guest'),el('span','',s.username?(s.profileTime?'Synced':'Waiting to sync'):'Add a GitHub username'))));
+ const counts=append(el('div','profile-counts'),append(el('div'),el('strong','',number(s.stars)),el('span','','Stars')),append(el('div'),el('strong','',number(s.own)),el('span','','Projects')),append(el('div'),el('strong','',number(s.saved)),el('span','','Saved')));
  profile.append(counts);
- if(s.topics?.length){profile.append(el('div','section-label interests-label','ИНТЕРЕСЫ'));const topicsBox=el('div','chips');for(const t of s.topics.slice(0,7))topicsBox.append(el('span','chip',t));profile.append(topicsBox);}
- profile.append(btn('secondary full','Настроить профиль','settings',()=>toggleSettings(true)));
- const langs=[...new Set(['',...s.languages||[],language,...Object.keys(langColors)])];selectLang.replaceChildren();for(const lang of langs){const o=el('option','',lang||'Все языки');o.value=lang;selectLang.append(o);}selectLang.value=language;
- const fc=panel.querySelector('.feed-count');fc.textContent=mode==='saved'?s.saved+' сохранено':s.pool?number(s.pool)+' в подборке':'Подборка формируется';
+ if(s.topics?.length){profile.append(el('div','section-label interests-label','INTERESTS'));const topicsBox=el('div','chips');for(const t of s.topics.slice(0,7))topicsBox.append(el('span','chip',t));profile.append(topicsBox);}
+ profile.append(btn('secondary full','Edit profile','settings',()=>toggleSettings(true)));
+ const langs=[...new Set(['',...s.languages||[],language,...Object.keys(langColors)])];selectLang.replaceChildren();for(const lang of langs){const o=el('option','',lang||'All languages');o.value=lang;selectLang.append(o);}selectLang.value=language;
+ const fc=panel.querySelector('.feed-count');fc.textContent=mode==='saved'?s.saved+' saved':s.pool?number(s.pool)+' candidates':'Finding repositories…';
  notice.replaceChildren();const lines=s.notices||[];
  if(lines.length){notice.hidden=false;for(const l of lines)notice.append(el('p','',l));}else notice.hidden=true;
 }
 function buildSettings(){
  settingsDialog=el('div','settings-backdrop');settingsDialog.hidden=true;
- const form=el('form','settings-drawer');form.setAttribute('aria-label','Настройки персонализации');form.setAttribute('role','dialog');
- const top=append(el('div','settings-top'),el('h2','','Настройки'),labelButton(btn('icon-btn','','close',()=>toggleSettings(false)),'Закрыть настройки'));
- const desc=el('p','muted','Настрой источники рекомендаций. Данные и реакции хранятся на этом устройстве.');
- profileInput=el('input','field');profileInput.placeholder='octocat';profileInput.autocomplete='off';profileInput.maxLength=39;profileInput.setAttribute('aria-label','Имя пользователя GitHub');
- topicInput=el('input','field');topicInput.placeholder='rust, machine-learning, cli';topicInput.maxLength=240;topicInput.setAttribute('aria-label','Темы интересов');
+ const form=el('form','settings-drawer');form.setAttribute('aria-label','Personalization settings');form.setAttribute('role','dialog');
+ const top=append(el('div','settings-top'),el('h2','','Settings'),labelButton(btn('icon-btn','','close',()=>toggleSettings(false)),'Close settings'));
+ const desc=el('p','muted','Choose what shapes your feed. RepoCurrent stores your preferences and feedback on this device.');
+ profileInput=el('input','field');profileInput.placeholder='octocat';profileInput.autocomplete='off';profileInput.maxLength=39;profileInput.setAttribute('aria-label','GitHub username');
+ topicInput=el('input','field');topicInput.placeholder='rust, machine-learning, cli';topicInput.maxLength=240;topicInput.setAttribute('aria-label','Topics');
  const field=(title,input,help)=>append(el('label','field-wrap'),el('strong','',title),input,el('small','',help));
  const toggle=(title,help)=>{const input=el('input');input.type='checkbox';return {input,wrap:append(el('label','toggle'),append(el('div'),el('strong','',title),el('small','',help)),input)}};
- const c=toggle('Совместная фильтрация','Использовать открытые звёзды похожих пользователей.'),v=toggle('Просмотры репозиториев','Учиться на посещениях публичных проектов GitHub.');collabCheck=c.input;visitCheck=v.input;
+ const c=toggle('Collaborative filtering','Include repositories starred by people who share your interests.'),v=toggle('Repository visits','Use visits to public GitHub repositories to personalize your feed.');collabCheck=c.input;visitCheck=v.input;
  const err=el('p','error');err.hidden=true;
- const save=btn('primary full','Сохранить и обновить','refresh');save.type='submit';
- form.append(top,desc,field('Имя пользователя GitHub',profileInput,'Используются публичные звёзды и репозитории. Смена профиля сбрасывает местные реакции.'),field('Темы интересов',topicInput,'Через запятую, теги на английском (не более 12).'),c.wrap,v.wrap,el('div','side-rule'),btn('secondary full','Токен API и расширенные настройки','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
+ const save=btn('primary full','Save and refresh','refresh');save.type='submit';
+ form.append(top,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),c.wrap,v.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
  form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;err.hidden=true;
    try{stats=await call('settings',{settings:{username:profileInput.value.trim(),topics:topicInput.value,collaborative:collabCheck.checked,visits:visitCheck.checked}});renderStats();toggleSettings(false);reload();}catch(e){err.textContent=e.message;err.hidden=false;}finally{save.disabled=false;}
  });
@@ -119,12 +119,12 @@ function card(item){
  const article=el('article','repo-card');article.dataset.repo=id;
  const initials=r.owner.slice(0,2).toUpperCase(),owner=append(el('div','repo-owner'),el('span','repo-avatar',initials),el('span','',r.owner));
  const url='https://github.com/'+r.full_name.split('/').map(encodeURIComponent).join('/');
- const go=el('a','open-link');go.href=url;go.target='_blank';go.rel='noopener noreferrer';go.setAttribute('aria-label','Открыть '+r.full_name+' на GitHub');go.append(icon('arrow',21));
+ const go=el('a','open-link');go.href=url;go.target='_blank';go.rel='noopener noreferrer';go.setAttribute('aria-label','Open '+r.full_name+' on GitHub');go.append(icon('arrow',21));
  const top=append(el('div','repo-top'),owner,go);
  const title=el('a','repo-title',r.full_name.split('/')[1]);title.href=url;title.target='_blank';title.rel='noopener noreferrer';
  const opened=()=>call('feedback',{repo:r,action:'opened',value:true}).catch(()=>{});
  title.addEventListener('click',opened);go.addEventListener('click',opened);
- const desc=el('p','repo-desc',r.description||'Описание отсутствует.');
+ const desc=el('p','repo-desc',r.description||'No description provided.');
  const chips=el('div','chips repo-topics');for(const t of r.topics.slice(0,5))chips.append(el('span','repo-chip',t));
  const metrics=el('div','metrics');
  if(r.language){const dot=el('span','language-dot');dot.style.background=langColors[r.language]||'#a9b5b2';metrics.append(append(el('span','metric'),dot,el('span','',r.language)));}
@@ -134,20 +134,20 @@ function card(item){
  const react=(action,text,ic)=>{
    const b=btn('react-btn',text,ic);const sync=()=>{b.classList.toggle('selected',!!f[action]);b.setAttribute('aria-pressed',String(!!f[action]));};sync();
    b.addEventListener('click',async()=>{b.disabled=true;const next=!f[action];try{const result=await call('feedback',{repo:r,action,value:next});Object.assign(f,result.feedback);stats=result.stats;renderStats();sync();
-      if(action==='hidden'&&next){const nextSibling=article.nextSibling,cardEpoch=epoch;article.remove();showToast('Репозиторий скрыт.',async()=>{try{const undo=await call('feedback',{repo:r,action:'hidden',value:false});Object.assign(f,undo.feedback);stats=undo.stats;renderStats();sync();if(cardEpoch===epoch&&article.dataset.repo&&feed.isConnected){if(nextSibling?.parentNode===feed)feed.insertBefore(article,nextSibling);else feed.append(article);}toast.hidden=true;}catch(e){showToast(e.message);}});}
-      else if(action==='saved'&&!next&&mode==='saved'){article.remove();showToast('Удалено из сохранённого.');}
-      else showToast(action==='liked'?(next?'Учтём этот интерес в следующих рекомендациях.':'Отметка интереса снята.'):next?'Добавлено в сохранённое.':'Удалено из сохранённого.');
+      if(action==='hidden'&&next){const nextSibling=article.nextSibling,cardEpoch=epoch;article.remove();showToast('Repository hidden.',async()=>{try{const undo=await call('feedback',{repo:r,action:'hidden',value:false});Object.assign(f,undo.feedback);stats=undo.stats;renderStats();sync();if(cardEpoch===epoch&&article.dataset.repo&&feed.isConnected){if(nextSibling?.parentNode===feed)feed.insertBefore(article,nextSibling);else feed.append(article);}toast.hidden=true;}catch(e){showToast(e.message);}});}
+      else if(action==='saved'&&!next&&mode==='saved'){article.remove();showToast('Removed from Saved.');}
+      else showToast(action==='liked'?(next?'You’ll see more projects like this.':'Interest removed.'):next?'Added to Saved.':'Removed from Saved.');
     }catch(e){showToast(e.message);}finally{b.disabled=false;}});
    return b;
  };
- actions.append(react('liked','Интересно','like'),react('saved','Сохранить','bookmark'),react('hidden','Скрыть','hide'));
+ actions.append(react('liked','Interested','like'),react('saved','Save','bookmark'),react('hidden','Hide','hide'));
  article.append(top,title,desc);if(chips.childNodes.length)article.append(chips);article.append(metrics,reasons,actions);return article;
 }
-function loading(){status.replaceChildren(append(el('div','loader'),el('span','spinner'),el('span','','Подбираем репозитории…')));}
-function finish(result){status.replaceChildren();if(!feed.children.length){status.append(append(el('div','empty'),icon('compass',35),el('h3','',mode==='saved'?'Пока ничего не сохранено':'Подходящих проектов пока нет'),el('p','',mode==='saved'?'Нажми «Сохранить» на карточке в ленте.':'Попробуй изменить язык или темы интересов.')));}
- if(hasMore){status.append(btn('secondary load-more','Загрузить ещё','refresh',()=>loadMore()));}
- else if(result?.retry){status.append(btn('secondary load-more','Повторить запрос','refresh',()=>{hasMore=true;loadMore();}));}
- else if(feed.children.length){status.append(el('p','end-note','Ты посмотрел все доступные результаты.'),btn('secondary','Обновить подборку','refresh',()=>reload()));}
+function loading(){status.replaceChildren(append(el('div','loader'),el('span','spinner'),el('span','','Finding repositories…')));}
+function finish(result){status.replaceChildren();if(!feed.children.length){status.append(append(el('div','empty'),icon('compass',35),el('h3','',mode==='saved'?'No saved repositories yet':'No matching repositories'),el('p','',mode==='saved'?'Select Save on a repository in the feed to see it here.':'Try a different language or update your topics.')));}
+ if(hasMore){status.append(btn('secondary load-more','Load more','refresh',()=>loadMore()));}
+ else if(result?.retry){status.append(btn('secondary load-more','Try again','refresh',()=>{hasMore=true;loadMore();}));}
+ else if(feed.children.length){status.append(el('p','end-note','You’ve reached the end of the available results.'),btn('secondary','Refresh feed','refresh',()=>reload()));}
 }
 async function loadMore(force=false){
  if(!open||busy||!hasMore||settingsOpen)return;busy=true;const e=epoch;loading();

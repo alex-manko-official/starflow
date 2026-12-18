@@ -1,8 +1,52 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RepoCurrent — настройки</title><link rel="stylesheet" href="options.css"></head>
-<body><main><header><img src="icons/48.png" width="48" height="48" alt=""><div><h1>RepoCurrent</h1><p>Настройки расширения</p></div></header>
-<section><h2>Профиль GitHub</h2><form id="profile"><label>Имя пользователя<input id="username" autocomplete="off" maxlength="39" placeholder="octocat"></label><label>Темы интересов<input id="topics" maxlength="240" placeholder="rust, cli, machine-learning"></label><label class="check"><input id="collaborative" type="checkbox"> Совместная фильтрация по публичным звёздам</label><label class="check"><input id="visits" type="checkbox"> Учитывать просмотры публичных репозиториев GitHub</label><button type="submit">Сохранить профиль</button></form></section>
-<section><h2>GitHub API</h2><p>Без токена расширение использует публичный API (до 60 обычных запросов в час; поиск имеет отдельный лимит). Токен необязателен. Создай fine-grained personal access token с доступом только к публичным данным; для собственных звёзд может понадобиться разрешение Starring: read.</p>
-<p>Токен хранится только в памяти расширения до перезапуска Chrome. Он отправляется исключительно на api.github.com. Не используй токен с правами записи или доступом к приватным проектам.</p>
-<form id="tokenForm"><label>Токен<input id="token" type="password" autocomplete="off" placeholder="github_pat_…"></label><div class="row"><button type="submit">Проверить и сохранить</button><button type="button" class="secondary" id="removeToken">Удалить токен</button></div></form><p id="tokenState" role="status"></p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Создать токен на GitHub ↗</a></section>
-<section><h2>Локальные данные</h2><p>Звёзды, интересы, обратная связь, сохранённое и кэш рекомендаций находятся в Chrome. Никакого внешнего сервера аналитики. Сброс удалит реакции и сохранённые репозитории, сохранив имя и настройки.</p><button id="reset" class="danger">Сбросить данные</button></section>
-<p id="status" role="status" aria-live="polite"></p><a href="https://github.com/?repocurrent=1" target="_blank" rel="noopener noreferrer">Открыть ленту ↗</a></main><script src="options.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RepoCurrent settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <header>
+    <img src="icons/48.png" width="48" height="48" alt="">
+    <div><h1>RepoCurrent</h1><p>Extension settings</p></div>
+  </header>
+  <section>
+    <h2>GitHub profile</h2>
+    <form id="profile">
+      <label>GitHub username<input id="username" autocomplete="off" maxlength="39" placeholder="octocat"></label>
+      <p>Changing your username clears saved repositories and feedback on this device.</p>
+      <label>Topics<input id="topics" maxlength="240" placeholder="rust, cli, machine-learning"></label>
+      <label class="check"><input id="collaborative" type="checkbox"> Use public stars from people who share my interests</label>
+      <label class="check"><input id="visits" type="checkbox"> Personalize my feed using visits to public GitHub repositories</label>
+      <button type="submit">Save profile</button>
+    </form>
+  </section>
+  <section>
+    <h2>GitHub API</h2>
+    <p>A token is optional. Without one, GitHub generally allows 60 standard API requests per hour per IP address. Search has a separate limit.</p>
+    <p>If you need a higher limit, use a fine-grained personal access token with read-only access to public repositories. Reading your own stars may require the <strong>Starring</strong> permission set to <strong>Read-only</strong>.</p>
+    <p>RepoCurrent keeps the token in memory until Chrome restarts and sends it only to api.github.com. Avoid tokens with write access or access to private repositories.</p>
+    <form id="tokenForm">
+      <label>Personal access token<input id="token" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+      <div class="row">
+        <button type="submit">Verify and save</button>
+        <button type="button" class="secondary" id="removeToken">Remove token</button>
+      </div>
+    </form>
+    <p id="tokenState" role="status"></p>
+    <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a token on GitHub ↗</a>
+  </section>
+  <section>
+    <h2>Local data</h2>
+    <p>Chrome stores your imported stars, interests, feedback, saved projects and cached recommendations on this device. RepoCurrent uses no third-party analytics.</p>
+    <p>Resetting clears feedback, saved projects, imported stars and the cache. Your username and settings stay in place.</p>
+    <button id="reset" class="danger">Reset local data</button>
+  </section>
+  <p id="status" role="status" aria-live="polite"></p>
+  <a href="https://github.com/?repocurrent=1" target="_blank" rel="noopener noreferrer">Open feed ↗</a>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

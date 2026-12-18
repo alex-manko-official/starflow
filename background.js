@@ -2,9 +2,13 @@
 importScripts('recommender.js');
 const E=RepoEngine, DAY=864e5, HOUR=36e5, API='https://api.github.com';
 const DEFAULT={username:'',topics:[],collaborative:true,visits:false};
-const fresh=()=>({version:1,settings:{...DEFAULT},feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{}});
+const fresh=()=>({version:1,settings:{...DEFAULT},feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{},sourceLanguage:'en'});
 let data, queue=Promise.resolve();
-const get=async()=>{if(!data){let stored=(await chrome.storage.local.get('rcState')).rcState;data=stored?.version===1?{...fresh(),...stored,settings:{...DEFAULT,...stored.settings}}:fresh();}return data;};
+const get=async()=>{if(!data){let stored=(await chrome.storage.local.get('rcState')).rcState;data=stored?.version===1?{...fresh(),...stored,settings:{...DEFAULT,...stored.settings}}:fresh();
+    // Refresh cached source labels once after upgrading from the previous language.
+    if(stored?.version===1 && stored.sourceLanguage!=='en'){
+      data.pool={};data.queries={};data.notices=[];data.collabTime=0;data.needsExpand=true;
+    }}return data;};
 const persist=async()=>{await chrome.storage.local.set({rcState:data});};
 const token=async()=>String((await chrome.storage.session.get('rcToken')).rcToken||'');
 const username=(s)=>typeof s==='string'&&/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(s.trim())?s.trim().toLowerCase():'';
@@ -16,14 +20,14 @@ class ApiError extends Error{constructor(message,status=0){super(message);this.s
 async function api(path,params={},headers={}){
   if(!path.startsWith('/')||path.startsWith('//'))throw new Error('Bad API path');
   const now=Date.now(),bucket=path.startsWith('/search/')?'search':'core',rate=data.rate[bucket]||{};
-  if(rate.blockUntil>now)throw new ApiError('Лимит GitHub API. Повтори после '+new Date(rate.blockUntil).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}),429);
+  if(rate.blockUntil>now)throw new ApiError('GitHub API rate limit reached. Try again after '+new Date(rate.blockUntil).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}),429);
   const url=new URL(API+path);for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
   const auth=await token();
-  let response;try {response=await fetch(url,{headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(auth?{Authorization:'Bearer '+auth}:{}),...headers},signal:AbortSignal.timeout(14000),redirect:'error'});}catch(e){throw new ApiError('Не удалось связаться с GitHub. Проверь интернет.',0);}
+  let response;try {response=await fetch(url,{headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(auth?{Authorization:'Bearer '+auth}:{}),...headers},signal:AbortSignal.timeout(14000),redirect:'error'});}catch(e){throw new ApiError('Cannot reach GitHub. Check your internet connection.',0);}
   const remain=response.headers.get('x-ratelimit-remaining'),reset=Number(response.headers.get('x-ratelimit-reset'))*1000;
   data.rate[bucket]={remaining:remain===null?null:Number(remain),reset};
-  if(response.status===429||response.status===403){const retry=Number(response.headers.get('retry-after'))*1000;data.rate[bucket].blockUntil=retry?now+retry:remain==='0'&&reset>now?reset+1000:now+60000;throw new ApiError('GitHub ограничил запросы. Подожди и повтори.',response.status);}
-  if(!response.ok)throw new ApiError(response.status===401?'Токен GitHub недействителен. Проверь настройки.':response.status===404?'Профиль или ресурс GitHub не найден.':'Ошибка GitHub API ('+response.status+').',response.status);
+  if(response.status===429||response.status===403){const retry=Number(response.headers.get('retry-after'))*1000;data.rate[bucket].blockUntil=retry?now+retry:remain==='0'&&reset>now?reset+1000:now+60000;throw new ApiError('GitHub is limiting requests. Wait a moment and try again.',response.status);}
+  if(!response.ok)throw new ApiError(response.status===401?'Invalid GitHub token. Check your settings.':response.status===404?'GitHub could not find this profile or resource.':'GitHub API error ('+response.status+').',response.status);
   if(remain==='0'&&reset>now)data.rate[bucket].blockUntil=reset+1000;
   return response.json();
 }
@@ -48,19 +52,19 @@ async function syncProfile(force=false){
     }
     try{const rows=await api('/users/'+encodeURIComponent(u)+'/repos',{per_page:100,sort:'pushed',direction:'desc',type:'owner'});for(const row of rows||[]){const r=E.normalize(row);if(r&&!r.private&&!r.fork)own.push(r);}}catch(e){note(errorMessage(e));}
     data.profile={stars,own,time:Date.now()};
-    if(!stars.length&&!own.length)note('Публичные звёзды и проекты не найдены. Добавь темы интересов или проверь имя пользователя.');
+    if(!stars.length&&!own.length)note('No public stars or projects found. Check your username or add topics.');
   }catch(e){note(errorMessage(e));if(stars.length)data.profile.stars=stars;data.profile.time=Date.now()-5*HOUR-50*60000;}
 }
 function searchSpecs(p,mode,language){
   const base='fork:false archived:false is:public',lang=language?' language:'+JSON.stringify(language):'',active=' pushed:>'+date(365);
   const specs=[];
-  const add=(q,sort='stars',source='Поиск GitHub')=>{if(!specs.some(x=>x.q===q&&x.sort===sort))specs.push({q,sort,source});};
+  const add=(q,sort='stars',source='GitHub search')=>{if(!specs.some(x=>x.q===q&&x.sort===sort))specs.push({q,sort,source});};
   let special=mode==='new'?' created:>'+date(365)+' stars:>4':mode==='small'?' stars:5..1000':' stars:>20';
-  for(const t of p.topTopics.slice(0,5))add(base+' topic:'+t+special+active+lang,'stars','Тема '+t);
-  if(!language)for(const l of p.topLanguages.slice(0,3))add(base+' language:'+JSON.stringify(l)+special+active,'stars','Язык '+l);
-  add(base+special+active+lang,'stars','Активные проекты');
-  if(mode==='for-you')add(base+' created:>'+date(180)+' stars:>15'+active+lang,'stars','Новые проекты');
-  add(base+special+active+lang,'updated','Недавно обновлены');
+  for(const t of p.topTopics.slice(0,5))add(base+' topic:'+t+special+active+lang,'stars','Topic '+t);
+  if(!language)for(const l of p.topLanguages.slice(0,3))add(base+' language:'+JSON.stringify(l)+special+active,'stars','Language '+l);
+  add(base+special+active+lang,'stars','Active projects');
+  if(mode==='for-you')add(base+' created:>'+date(180)+' stars:>15'+active+lang,'stars','New projects');
+  add(base+special+active+lang,'updated','Recently updated');
   return specs;
 }
 async function expand(p,mode,language,maxPages){
@@ -76,7 +80,7 @@ async function expand(p,mode,language,maxPages){
     try{const result=await api('/search/repositories',{q:s.q,sort:s.sort,order:'desc',per_page:40,page});
       const items=Array.isArray(result.items)?result.items:[];E.merge(data.pool,items,s.source);added+=items.length;
       data.queries[s.k]={page,done:items.length<40||page>=Math.min(25,Math.ceil((result.total_count||0)/40)),time:Date.now()};
-      if(result.incomplete_results)note('Часть поиска GitHub неполная; лента использует полученные результаты.');
+      if(result.incomplete_results)note('GitHub returned partial search results. The feed shows the available matches.');
     }catch(e){note(errorMessage(e));if(e.status===422){data.queries[s.k]={page,done:true,time:Date.now()};continue;}break;}
   }
   if(Object.keys(data.pool).length>2600){const entries=Object.entries(data.pool);data.pool=Object.fromEntries(entries.slice(-2200));}
@@ -97,7 +101,7 @@ async function collaborative(p){
       const weight=E.clamp(overlap/Math.sqrt(Math.max(1,mine.size)*Math.max(1,repos.length))*5);
       for(const r of repos){if(mine.has(E.key(r)))continue;const k=E.key(r),old=aggregate.get(k);aggregate.set(k,{r,co:1-(1-(old?.co||0))*(1-weight)});}
     }
-    for(const {r,co} of aggregate.values())E.merge(data.pool,[r],'Общие звёзды',co);
+    for(const {r,co} of aggregate.values())E.merge(data.pool,[r],'Shared stars',co);
     data.collabTime=Date.now();
   }catch(e){note(errorMessage(e));data.collabTime=Date.now()-DAY+HOUR;}
 }
@@ -115,7 +119,7 @@ async function batch(msg){
   const exclude=Array.isArray(msg.exclude)?msg.exclude.filter(x=>typeof x==='string').slice(0,3000):[];
   if(mode==='saved'){
     const rows=Object.values(data.feedback).filter(x=>x.saved&&!exclude.includes(E.key(x.repo))&&(!language||x.repo.language===language)).sort((a,b)=>b.time-a.time);
-    return {items:rows.slice(0,12).map(f=>({repo:f.repo,reasons:['Сохранено в твою коллекцию'],feedback:feedbackView(E.key(f.repo)),components:{}})),hasMore:rows.length>12,stats:stats()};
+    return {items:rows.slice(0,12).map(f=>({repo:f.repo,reasons:['Saved to your collection'],feedback:feedbackView(E.key(f.repo)),components:{}})),hasMore:rows.length>12,stats:stats()};
   }
   await syncProfile(!!msg.force);
   let p=recommendationProfile();
@@ -135,16 +139,16 @@ async function handle(msg,sender){
     case 'init':{const detected=username(msg.detected);if(!data.settings.username&&detected){data.settings.username=detected;await persist();}return stats();}
     case 'settings':{
       const next=msg.settings||{},u=username(next.username??data.settings.username);
-      if(next.username?.trim()&&!u)throw new Error('Некорректное имя GitHub.');
+      if(next.username?.trim()&&!u)throw new Error('Enter a valid GitHub username.');
       if(u!==data.settings.username){resetProfile();data.settings.username=u;}
       if(next.topics!==undefined){const t=topics(next.topics);if(t.join(',')!==data.settings.topics.join(','))data.needsExpand=true;data.settings.topics=t;}
-      if(typeof next.collaborative==='boolean'&&next.collaborative!==data.settings.collaborative){data.settings.collaborative=next.collaborative;data.collabTime=0;data.needsExpand=true;if(!next.collaborative){for(const [k,c] of Object.entries(data.pool)){c.sources=c.sources.filter(x=>x!=='Общие звёзды');c.co=0;if(!c.sources.length)delete data.pool[k];}}}
+      if(typeof next.collaborative==='boolean'&&next.collaborative!==data.settings.collaborative){data.settings.collaborative=next.collaborative;data.collabTime=0;data.needsExpand=true;if(!next.collaborative){for(const [k,c] of Object.entries(data.pool)){c.sources=c.sources.filter(x=>x!=='Shared stars');c.co=0;if(!c.sources.length)delete data.pool[k];}}}
       if(typeof next.visits==='boolean')data.settings.visits=next.visits;
       return stats();
     }
     case 'batch':return batch(msg);
     case 'feedback':{
-      const r=E.normalize(msg.repo),action=msg.action;if(!r||r.private||!['liked','saved','hidden','opened'].includes(action))throw new Error('Неверный сигнал.');
+      const r=E.normalize(msg.repo),action=msg.action;if(!r||r.private||!['liked','saved','hidden','opened'].includes(action))throw new Error('Invalid feedback.');
       const k=E.key(r);const f=data.feedback[k]||{repo:r};
       f[action]=typeof msg.value==='boolean'?msg.value:!f[action];f.repo=r;f.time=Date.now();data.feedback[k]=f;
       if(!f.liked&&!f.saved&&!f.hidden&&!f.opened&&!f.visited)delete data.feedback[k];return {feedback:feedbackView(k),stats:stats()};
@@ -160,15 +164,15 @@ async function handle(msg,sender){
     }
     case 'options':if(fromOptions)return {...stats(),hasToken:!!await token()};break;
     case 'token':if(fromOptions){
-      const t=String(msg.token||'').trim();if(t.length>512)throw new Error('Некорректный токен.');
-      if(t){const res=await fetch(API+'/user',{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+t},redirect:'error',signal:AbortSignal.timeout(12000)});if(!res.ok)throw new Error('GitHub не принял токен ('+res.status+').');await chrome.storage.session.set({rcToken:t});}
+      const t=String(msg.token||'').trim();if(t.length>512)throw new Error('Invalid token.');
+      if(t){const res=await fetch(API+'/user',{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+t},redirect:'error',signal:AbortSignal.timeout(12000)});if(!res.ok)throw new Error('GitHub rejected the token ('+res.status+').');await chrome.storage.session.set({rcToken:t});}
       else await chrome.storage.session.remove('rcToken');
       data.rate={};data.profile.time=0;return {...stats(),hasToken:!!t};
     }break;
     case 'reset':if(fromOptions){const s=data.settings;data=fresh();data.settings=s;return stats();}break;
     case 'openOptions':await chrome.runtime.openOptionsPage();return {};
   }
-  throw new Error('Неизвестная команда.');
+  throw new Error('Unknown command.');
 }
 chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   if(sender.id!==chrome.runtime.id)return false;

@@ -1,76 +1,83 @@
-# RepoCurrent — персональная лента для GitHub
+# RepoCurrent
 
-Версия 1.0.0 · Chrome / Chromium · Manifest V3
+RepoCurrent adds a personalized repository feed to GitHub in Chrome. It uses your public stars, your own projects and your feedback to suggest repositories and explain why they appear. Recommendations run on your device. You can start without an API token or a separate server.
 
-RepoCurrent — локальное расширение, которое превращает GitHub в персональную ленту открытых репозиториев. Никакого внешнего backend, подписки или обязательного токена.
+[Download the latest release](https://github.com/alex-manko-official/repo-current/releases/latest) · [Report an issue](https://github.com/alex-manko-official/repo-current/issues)
 
-## Установка
+## Install in Chrome
 
-1. Распакуйте ZIP-архив. Внутри находится папка **repo-current**.
-2. Откройте в Chrome `chrome://extensions`.
-3. Включите «Режим разработчика» в правом верхнем углу.
-4. Нажмите «Загрузить распакованное расширение» и выберите папку **repo-current**, в которой лежит `manifest.json`.
-5. Откройте https://github.com/ или обновите уже открытую вкладку.
-6. Нажмите зелёную кнопку «Лента» в правом нижнем углу GitHub либо кнопку расширения на панели Chrome.
-7. В настройках укажите свой GitHub username, если он не был определён автоматически. Можно также добавить темы (например, `rust, cli, machine-learning`).
+1. Download **RepoCurrent-1.0.1.zip** from the [release assets](https://github.com/alex-manko-official/repo-current/releases/tag/v1.0.1) and extract it to a permanent folder.
+2. Open `chrome://extensions` in Chrome 120 or later and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
+4. Open [GitHub](https://github.com/) or reload your existing tab. Click **Feed** in the lower-right corner, or use the RepoCurrent toolbar icon.
+5. Open **Edit profile**. Check your username and add up to 12 topics, such as `rust, cli, machine-learning`.
 
-Первый запуск может быть медленным: расширение получает публичные звёзды, собственные проекты и несколько независимых выборок из GitHub Search. Кэшированные данные ускоряют последующие запуски.
+Keep the extracted folder in place. To upgrade an existing unpacked installation, replace the extension files in the same folder, click **Reload** on the RepoCurrent card in `chrome://extensions`, then refresh GitHub.
 
-## Возможности
+You can also load the root of a local checkout directly. No build step is required.
 
-- Бесконечная прокрутка с подгрузкой по 12 рекомендаций.
-- «Для тебя», «Недавние проекты» (созданные за последний год), «Небольшие проекты» (5–1000 звёзд), «Сохранённое».
-- Фильтры по языку, интересы по темам и возможность ручной синхронизации.
-- Причина показа каждого проекта, число звёзд и форков, язык, время последнего push.
-- «Интересно», «Сохранить», «Скрыть» — обратная связь меняет будущие результаты. Сохранённое не изменяет реальные звёзды GitHub.
-- Опциональный учёт посещённых публичных репозиториев GitHub (по умолчанию выключен).
-- Адаптивный оригинальный интерфейс внутри GitHub и локальное хранилище.
-- Хранение токена (если задан) только в session storage расширения; токен не показывается контент-скрипту и не отправляется третьим лицам.
+## Explore the feed
 
-## Рекомендательная система
+| View | What you will find |
+| --- | --- |
+| **For you** | Personalized picks based on your stars, projects and feedback |
+| **New projects** | Repositories created in the past year |
+| **Hidden gems** | Projects with 5 to 1,000 stars |
+| **Saved** | Repositories you have bookmarked on this device |
 
-Многоступенчатый гибридный движок:
+Filter by programming language or scroll to load another 12 results. Each card shows why the project appeared, its star and fork counts, and the time of its latest push. Open the repository to read the full details on GitHub.
 
-1. **User model.** До 300 недавних публичных звёзд без токена / до 500 с токеном; до 100 публичных собственных репозиториев, ручные темы, лайки, сохранения и переходы. Для звёзд и отзывов есть экспоненциальное затухание по давности. Скрытия дают отрицательную обратную связь.
-2. **Candidate retrieval.** Независимые поисковые запросы GitHub по ведущим темам, языкам, недавним и активным проектам. Запросы чередуются, результаты объединяются без дублей. Пагинация источников — до 1000 результатов на поисковый запрос (лимит GitHub).
-3. **Content-based.** Разреженные TF-IDF-векторы из названия, описания, языка и topics. Косинусное сходство с центроидом положительного профиля, дополнительный вес для явных тем и языков. Отрицательные сигналы снижают оценки похожих проектов.
-4. **Collaborative filtering.** Выбор до двух звёзд относительно умеренной популярности, получение публичных stargazers, выбор до трёх соседей, расчёт нормализованного пересечения списков звёзд. Репозитории соседей, имеющих хотя бы одну общую звезду, попадают в набор. Это бюджетная локальная выборка, а не модель, обученная на всём графе GitHub.
-5. **Hybrid ranking.** Для персонализированной ленты: 56% тематической релевантности + 15% коллаборативного сигнала + 11% недавней активности + 8% логарифмической популярности + 6% свежести + 4% ежедневного детерминированного exploration-сигнала, минус штраф до 23% за сходство со скрытыми. Cold start использует отдельную формулу активности, популярности и свежести.
-6. **Re-ranking / MMR.** Maximal marginal relevance балансирует рейтинг и сходство с предыдущими карточками; дополнительный штраф повторяющимся владельцам. Уже полученные в текущей сессии, скрытые, загруженные звёзды и собственные проекты, форки, архивные, отключённые и приватные репозитории исключаются (сохранённое — отдельная коллекция). 
-7. **Learning loop.** Реакции и переходы меняют вес интересов; следующие порции пересчитываются. Причины показа соответствуют фактическим признакам, а не генерируются нейросетью.
+Choose **Interested** to encourage similar recommendations, **Save** to keep a local bookmark, or **Hide** to remove a project from future recommendations. You can undo a hide from the notification. Saving a project leaves your GitHub stars unchanged.
 
-Все вычисления выполняются в service worker Chrome. Веса эвристические: не оптимизировались по большим наборам пользовательских данных. Лента не утверждает, что отражает скорость роста звёзд — для этого нужны исторические снимки. README и нейронные эмбеддинги не анализируются. Для настоящего глобального collaborative filtering (ALS/BPR/LightGCN, графовые или нейросетевые модели), полноценного A/B-тестирования и глобального индекса понадобился бы сервер с данными и отдельный проект.
+## How recommendations work
 
-## Лимиты и приватность
+1. **Build a profile.** RepoCurrent imports up to 300 recent public stars without a token or 500 with one, plus up to 100 of your own public repositories. It also uses your chosen topics, likes, saves, clicks and optional visits. Older stars and feedback gradually carry less weight.
+2. **Find candidates.** GitHub Search provides matches for your top topics and languages, alongside active and recently created projects. RepoCurrent merges results across queries and removes duplicates.
+3. **Compare content.** The engine builds TF-IDF vectors from repository names, descriptions, topics and languages. It measures cosine similarity to your positive preferences and reduces scores for projects similar to those you have hidden.
+4. **Find shared interests.** Optional collaborative filtering samples stargazers from up to two projects you starred. It compares up to three other users’ recent public stars with yours. A larger overlap gives their other projects more weight.
+5. **Rank and diversify.** The personalized score combines content relevance (56%), shared stars (15%), recent activity (11%), popularity (8%), freshness (6%) and daily exploration (4%). Similarity to hidden projects can subtract up to 23 percentage points. Maximal marginal relevance reduces repetition between cards, with an additional penalty for repeated owners.
 
-- Без токена GitHub обычно ограничивает обычный REST API 60 запросами в час на IP; Search имеет отдельный лимит (10 в минуту без токена, 30 с токеном). В расширении есть кэш, пагинация и обработка ограничений по заголовкам API. Если лимит исчерпан, дождитесь сброса; выдача не бесконечна при ограниченном количестве результатов.
-- Токен необязателен. Если нужен, откройте «Токен API и расширенные настройки». Используйте fine-grained PAT с минимальными правами на чтение; токен проверяется на GitHub и очищается после перезапуска Chrome. Расширение не выполняет запросы записи в GitHub. Оно использует публичные проекты; собственные видимые токену приватные проекты отфильтровываются.
-- Расширение не обходит настройки приватности профиля. Профиль звёзд ограничен количеством загружаемых страниц, поэтому очень старые звёзды пользователя могут не учитываться и иногда повторно появляться в рекомендациях.
-- Смена username очищает предыдущий персональный профиль и отзывы. Отключение коллаборативной фильтрации удаляет её локальные оценки. Отключение просмотра прекращает сбор новых посещений, но предыдущие реакции остаются до сброса.
-- Разрешения: `storage` для локального профиля, `activeTab` для открытия по иконке, `api.github.com` для API и контент-скрипт только на `github.com`.
-- Сторонней аналитики нет. Запросы к GitHub содержат интересы и идентификаторы репозиториев в соответствии с алгоритмом.
+When you have no profile history, the feed starts with active, popular and recently created projects. New feedback influences subsequent batches. The model uses hand-tuned weights and a small sample of public activity. It does not analyze README files or use neural embeddings.
 
-Официальные источники:
-- https://docs.github.com/en/rest/activity/starring
-- https://docs.github.com/en/rest/search/search
-- https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
-- https://developer.chrome.com/docs/extensions/reference/api/storage
+## Privacy and permissions
 
-## Структура
+- **GitHub access.** A content script on `github.com` displays the feed and reads your username when available. The toolbar action uses `activeTab` to open the feed.
+- **Network requests.** The extension reads public repository data from `api.github.com`. GitHub receives the relevant usernames, repository names and search terms. RepoCurrent has no separate analytics service.
+- **Local storage.** Chrome stores your profile, feedback, saved projects and recommendation cache. Tracking visits to public repository pages is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
+- **Profile changes.** Changing the username clears local recommendations, feedback and saved projects for the previous profile.
+- **Optional token.** Under **API token and advanced settings**, use a fine-grained, read-only token limited to public resources. Reading your own stars may require read access to **Starring**. Chrome keeps the token in extension session storage until the browser restarts or the extension reloads.
 
-- `manifest.json` — манифест Manifest V3.
-- `background.js` — GitHub API, профиль, кэш, сбор кандидатов, настройки и обратная связь.
-- `recommender.js` — независимый от браузера алгоритм ранжирования.
-- `content.js`, `feed.css` — интерфейс GitHub внутри изолированного Shadow DOM.
-- `options.html/css/js` — отдельная страница настроек и токена.
-- `tests/` — тесты движка, worker и интеграционный сценарий браузера.
+## Troubleshooting
 
-## Проверка
+**The Feed button is missing.** Confirm the extension is enabled, verify that you selected the directory containing `manifest.json`, then reload the GitHub tab.
 
-```bash
+**The first load takes time.** RepoCurrent requests your public profile data and searches several sources. It caches the results for later visits. If your profile has few public stars, add topics manually.
+
+**Results stop loading.** GitHub limits search requests and caps each query at 1,000 results. Wait for the rate limit to reset, change filters or try another topic. Stars outside the imported history can appear in the feed again.
+
+See GitHub’s documentation on [stars](https://docs.github.com/en/rest/activity/starring), [search](https://docs.github.com/en/rest/search/search) and [REST API limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+
+## Development
+
+| Files | Purpose |
+| --- | --- |
+| `manifest.json`, `icons/` | Chrome Manifest V3 configuration and toolbar icons |
+| `background.js` | GitHub API calls, caching, profile updates and feedback |
+| `recommender.js` | Content scoring, collaborative signals and diversity ranking |
+| `content.js`, `feed.css` | Feed interface in an isolated Shadow DOM |
+| `options.html`, `options.css`, `options.js` | Profile, token and data settings |
+| `tests/` | Ranking, service worker and browser tests |
+
+Run the automated tests from the repository root with Node.js 20 or later.
+
+```sh
 node --test tests/*.test.js
 ```
 
-12 тестов прошли: релевантность, исключения, дедупликация, негативный сигнал, фильтры, коллаборативный сигнал, разнообразие, cold start, профили, подгрузка, сохранение, обработка лимитов, изоляция токена и добровольное включение истории посещений. Worker-тесты используют синтетические ответы GitHub API. Все JS-файлы проверены на синтаксические ошибки, пути ресурсов манифеста проверены.
+The service worker tests use mock GitHub responses. The optional browser smoke test requires Playwright and a Chromium build that supports unpacked extensions. Set `CHROMIUM` to your browser executable if it differs from `/usr/bin/chromium`.
 
-Интеграционный тест с реальным Chromium подготовлен в `tests/browser-test.cjs` (требуется Playwright и установленный Chromium; можно задать путь `CHROMIUM`). В среде сборки исполняемый Chromium отсутствовал, поэтому реальное отображение и установка в браузер, а также запросы к живому GitHub API не подтверждены. После установки рекомендуем пройти сценарии: открыть ленту, обновить профиль, прокрутить, сохранить и скрыть проект, сменить язык и открыть сохранённое.
+```sh
+node tests/browser-test.cjs
+```
+
+The browser test loads a synthetic GitHub page and mocked API responses. To check a live installation, open the feed, scroll through several batches, save and hide a project, switch languages and verify the Saved view.

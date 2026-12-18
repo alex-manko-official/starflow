@@ -81,13 +81,13 @@ function rank(candidates,p,options={}){
     if(mode==='new')score=.70*score+.30*freshness;
     if(mode==='small')score=.86*score+.14*(1-popularity);
     let reasons=[];
-    if(matched.length)reasons.push('Тема: '+matched.slice(0,2).join(', '));
-    if(language>.25&&r.language)reasons.push('Твой язык: '+r.language);
-    if(c.co>0.08)reasons.push('Выбор пользователей с общими звёздами');
-    if(!matched.length&&semantic>.22)reasons.push('Похожее описание проекта');
-    if(active>.75)reasons.push('Активная разработка');
-    if(freshness>.55)reasons.push('Недавний проект');
-    if(!reasons.length)reasons.push(weightSum?'Для изучения новых интересов':'Популярный проект');
+    if(matched.length)reasons.push('Matches your topics · '+matched.slice(0,2).join(', '));
+    if(language>.25&&r.language)reasons.push('Matches your language · '+r.language);
+    if(c.co>0.08)reasons.push('Starred by people who share your interests');
+    if(!matched.length&&semantic>.22)reasons.push('Similar project description');
+    if(active>.75)reasons.push('Active development');
+    if(freshness>.55)reasons.push('Recently created');
+    if(!reasons.length)reasons.push(weightSum?'Explore a new interest':'Popular project');
     return {...c,v,score,components:{relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
   });
   // Maximal marginal relevance: diversify topics, languages and project owners within each slate.
