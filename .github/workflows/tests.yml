@@ -5,7 +5,7 @@ permissions:
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -22,8 +22,9 @@ jobs:
       - name: Inspect reachable Git history without logging matched data
         run: node tests/history-audit.cjs
       - name: Scan all refs with Gitleaks
+        if: always() && !cancelled()
         run: |
-          set -eu
+          set -euo pipefail
           project="$PWD"
           cd "$RUNNER_TEMP"
           v=8.24.2
@@ -35,7 +36,7 @@ jobs:
           echo "Gitleaks scanned all fetched refs without findings." >> "$GITHUB_STEP_SUMMARY"
 
   chromium:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -61,7 +62,7 @@ jobs:
           fi
           STARFLOW_FRAMES="$RUNNER_TEMP/frames" node tests/browser-test.cjs
           ffmpeg -loglevel error -framerate 14 -i "$RUNNER_TEMP/frames/%04d.png" -filter_complex "[0:v]split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" -loop 0 demo.gif
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: steps.capture.outcome == 'success'
         with:
           name: starflow-demo
