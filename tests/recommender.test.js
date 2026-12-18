@@ -110,3 +110,47 @@ test('no profile still gives a varied feed, with no duplicates in a batch',()=>{
  assert.notDeepEqual(names(a).sort(),names(b).sort());
  assert.equal(new Set(names(a)).size,16);
 });
+
+test('session interest shifts equally relevant picks, decays and respects the profile gate',()=>{
+ const a=mk('a/graph','Rust',['graph'],{description:'graph database'});
+ const b=mk('b/editor','Rust',['editor'],{description:'editor macros'});
+ const focus=mk('c/graph','Rust',['graph'],{description:'graph database'});
+ const base=E.profile([mk('me/base','Rust',[],{description:''})],[]);
+ const choose=(action,age=0)=>E.rank([b,a],base,{now,random:()=>.5,session:[{repo:focus,action,time:now-age}]});
+ const positive=choose('liked');
+ assert.equal(positive[0].repo.full_name,a.full_name);
+ assert.equal(positive[0].components.intent,1);
+ assert.equal(choose('hidden')[0].repo.full_name,b.full_name);
+ assert.equal(choose('liked',1800000)[1].components.intent,0);
+ const adjustment=(act,age=0)=>choose(act,age).find(x=>x.repo.full_name===a.full_name).components.intent;
+ assert.ok(adjustment('saved')>adjustment('readme'));
+ assert.ok(adjustment('readme')>adjustment('readme',600000));
+ const off=mk('off/focus','Dart',['mobile'],{description:'widgets'});
+ assert.equal(E.rank([off],base,{now,requireMatch:true,session:[{repo:off,action:'liked',time:now}]}).length,0);
+});
+test('similarity excludes language-only matches and hidden overrides positive feedback',()=>{
+ const other=mk('b/studio','Rust',['music'],{description:'record audio'});
+ const rows=E.rank([other,mk('a/shell')],p,{relatedTo:seed,now});
+ assert.deepEqual(rows.map(x=>x.repo.full_name),['a/shell']);
+ assert.ok(E.feedbackWeight({hidden:true,saved:true,liked:true,opened:true},now)<0);
+});
+
+test('short-term reranking lifts the active topic without losing other equally relevant topics',()=>{
+  const mk=(i,t)=>E.normalize({full_name:'owner'+i+'/'+t+'-'+i,language:'Rust',topics:[t],description:t+' toolkit',stargazers_count:200,created_at:'2026-10-04',pushed_at:'2026-12-15'});
+  const topics=['parsing','graphics','terminal','storage'];
+  const p=E.profile(topics.map((t,i)=>mk(200+i,t)),[],{},[],now);
+  const pool=Array.from({length:160},(_,i)=>mk(i,topics[i%4]));
+  function sample(count){
+   let x=12345,n=0,distinct=0;
+   const session=Array.from({length:count},(_,i)=>({repo:mk(300+i,'storage'),action:'liked',time:now-5000*i}));
+   for(let i=0;i<100;i++){
+     const rows=E.rank(pool,p,{session,now,limit:12,random:()=>((x=(Math.imul(x,1664525)+1013904223)>>>0)/4294967296)});
+     const t=rows.map(c=>c.repo.topics[0]); n+=t.filter(v=>v==='storage').length;distinct+=new Set(t).size;
+   }
+   return {n:n/100,distinct:distinct/100};
+  }
+  const baseline=sample(0),focused=sample(3);
+  assert.ok(focused.n>baseline.n+.5);
+  assert.ok(focused.n<6);
+  assert.ok(focused.distinct>=3.9);
+});

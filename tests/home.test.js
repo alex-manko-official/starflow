@@ -30,7 +30,7 @@ class NodeFixture{
  find(c){return this.all(c)[0];}
  all(c){return [...(this.classList.contains(c)?[this]:[]),...this.children.flatMap(n=>n.all(c))];}
 }
-function fixture({path='/',login=true,hasDashboard=true,delay=false}={}){
+function fixture({path='/',login=true,hasDashboard=true,delay=false,resume=null}={}){
  const location={hostname:'github.com',pathname:path};
  const doc=new NodeFixture('document'),body=new NodeFixture('body'),main=new NodeFixture('main');
  const news=new NodeFixture('div'),aside=new NodeFixture('aside'),header=new NodeFixture('header');
@@ -52,6 +52,12 @@ function fixture({path='/',login=true,hasDashboard=true,delay=false}={}){
      const id=m.exclude.length+1;
      const repo={full_name:'maker/'+m.mode+id,owner:'maker',description:'CLI',topics:['cli'],language:'Rust',stargazers_count:55,forks_count:3};
      result={stats,items:[{repo,reasons:['Active development'],feedback:{saved:m.mode==='saved'}}],hasMore:id<3};
+   }
+   if(m.type==='init')result={...stats,resume};
+   if(m.type==='readme')result={text:'<img src=x> Preview'};
+   if(m.type==='similar'||m.type==='resume'){
+     const item=name=>({repo:{full_name:name,owner:'maker',topics:[],language:'Rust',stargazers_count:55,forks_count:3}});
+     result={mode:'small',language:'Rust',items:[item('maker/next'),item('maker/for-you1')]};
    }
    if(m.type==='feedback')result={feedback:{[m.action]:m.value},stats};
    return {ok:true,result};
@@ -104,4 +110,29 @@ test('Turbo cache and back navigation restore the native feed without duplicate 
 test('stale requests cannot replace a newly selected view',async()=>{
  const f=fixture({delay:true});await settle();await f.tab('saved');f.release();await settle();
  assert.equal(f.ui().all('repo-card').length,1);assert.equal(f.ui().find('repo-card').dataset.repo,'maker/saved1');
+});
+test('inline discovery keeps the feed stable, passes session intent and avoids duplicates',async()=>{
+ const f=fixture();await settle();const ui=f.ui();
+ f.near();await settle();
+ const read=ui.find('readme');await read.emit('click');
+ assert.equal(ui.find('preview').hidden,false);assert.equal(ui.find('excerpt').children.length,0);
+ assert.equal(ui.find('excerpt').textContent,'<img src=x> Preview');
+ assert.equal(f.calls.find(x=>x.type==='readme').following[0],'maker/for-you2');
+ await read.emit('click');assert.equal(ui.find('preview').hidden,true);
+ await read.emit('click');assert.equal(f.calls.filter(x=>x.type==='readme').length,1);
+ await ui.find('similar').emit('click');
+ assert.deepEqual(ui.all('repo-card').map(x=>x.dataset.repo),['maker/for-you1','maker/next','maker/for-you2']);
+ await ui.find('liked').emit('click');f.near();await settle();
+ const activity=f.calls.at(-1).session;
+ assert.equal(activity.length,1);assert.equal(activity[0].action,'liked');
+ await f.tab('saved');await settle();assert.equal(ui.find('similar'),undefined);
+});
+test('continue restores the prior cards and active filters only on request',async()=>{
+ const f=fixture({resume:{time:1,name:'maker/next'}});await settle();const ui=f.ui();
+ assert.equal(ui.find('repo-card').dataset.repo,'maker/for-you1');
+ await ui.find('resume').emit('click');
+ assert.equal(ui.find('repo-card').dataset.repo,'maker/next');assert.equal(ui.find('resume-bar').hidden,true);
+ f.near();await settle();
+ const request=f.calls.at(-1);
+ assert.equal(request.mode,'small');assert.equal(request.language,'Rust');assert.equal(request.exclude.length,2);
 });

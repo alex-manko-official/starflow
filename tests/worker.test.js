@@ -19,10 +19,14 @@ function harness(){
    else if(p.endsWith('/stargazers'))body=[{login:'neighbor'}];
    else if(p==='/users/neighbor/starred')body=[mockRepo('demo/favorite',1),mockRepo('neighbor/novel',1)];
    else if(p==='/user')body={login:'demo'};
+   else if(p.endsWith('/readme')){
+     if(responseError)return new Response('{}',{status:responseError});
+     body={encoding:'base64',content:Buffer.from('# CLI 🚀\n<img src="x">[Details](https://example.org) '+'.'.repeat(3000)).toString('base64')};
+   }
    else if(p.startsWith('/repos/'))body=mockRepo(p.slice(7));
    return new Response(JSON.stringify(body),{status:200,headers:{'x-ratelimit-remaining':'99','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+3600)}});
  };
- const context=vm.createContext({chrome,fetch,URL,AbortSignal,Response,console,structuredClone,setTimeout,clearTimeout});
+ const context=vm.createContext({atob,TextDecoder,chrome,fetch,URL,AbortSignal,Response,console,structuredClone,setTimeout,clearTimeout});
  context.importScripts=(file)=>vm.runInContext(fs.readFileSync(path.join(src,file),'utf8'),context);
  vm.runInContext(fs.readFileSync(path.join(src,'background.js'),'utf8'),context);
  const ask=(type,extra={},options=false)=>new Promise(resolve=>events.message({type,...extra},{id:'test-id',url:options?'chrome-extension://test-id/options.html':'https://github.com/'},r=>resolve(structuredClone(r))));
@@ -105,4 +109,59 @@ test('recommendation history leaves bookmarks untouched and clears on reset',asy
  assert.equal(a.items.length,3);assert.deepEqual(a.items,b.items);
  assert.deepEqual(h.local.rcState.feedHistory,before);
  await h.ask('reset',{},true);assert.deepEqual(h.local.rcState.feedHistory,[]);
+});
+
+test('public README excerpts are bounded, cached in memory and restored with filters',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});
+ const items=(await h.ask('batch',{mode:'small',language:'Rust'})).result.items;
+ const [repo,second,third]=items.map(x=>x.repo);
+ const opts={id:repo.full_name,mode:'small',language:'Rust',following:[second.full_name,third.full_name]};
+ const first=await h.ask('readme',opts);
+ assert.equal(first.ok,true);assert.match(first.result.text,/CLI 🚀\s+Details/);
+ assert.ok(first.result.text.length<=2401);assert.ok(!JSON.stringify(h.local).includes('🚀'));
+ await h.ask('readme',opts);
+ assert.equal(h.requests.filter(x=>x.p.endsWith('/readme')).length,1);
+ await h.ask('feedback',{repo:second,action:'hidden',value:true});
+ const pos=(await h.ask('init')).result.resume;
+ const result=(await h.ask('resume',pos)).result;
+ assert.equal(result.mode,'small');assert.equal(result.language,'Rust');
+ assert.deepEqual(result.items.map(x=>x.repo.full_name),[repo.full_name,third.full_name]);
+ await h.ask('dismiss',pos);assert.equal((await h.ask('init')).result.resume,null);
+});
+test('invalid, missing and hidden projects do not create stale resume prompts',async()=>{
+ const h=harness();
+ for(const id of ['x/..','../bad','unknown/name'])assert.equal((await h.ask('readme',{id})).ok,false);
+ assert.equal(h.requests.length,0);
+ const repo=(await h.ask('batch')).result.items[0].repo;
+ h.fail(404);assert.match((await h.ask('readme',{id:repo.full_name})).error,/No README/);
+ assert.equal((await h.ask('init')).result.resume,null);
+ await h.ask('feedback',{repo,action:'opened',value:true});
+ const pos=(await h.ask('init')).result.resume;assert.equal(pos.name,repo.full_name);
+ await h.ask('feedback',{repo,action:'hidden',value:true});
+ assert.equal((await h.ask('resume',pos)).ok,false);
+ assert.equal((await h.ask('init')).result.resume,null);
+});
+test('similar cards honor exclusions, language, filters, hidden items and the result cap',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});
+ const items=(await h.ask('batch',{language:'Rust'})).result.items;
+ const exclude=items.map(x=>x.repo.full_name);
+ const id=exclude[0],args={id,exclude,mode:'small',language:'Rust'};
+ const matches=(await h.ask('similar',args)).result.items;
+ assert.equal(matches.length,3);
+ assert.ok(matches.every(x=>!exclude.includes(x.repo.full_name)&&x.repo.language==='Rust'&&x.repo.stargazers_count<=1000));
+ await h.ask('feedback',{repo:matches[0].repo,action:'hidden',value:true});
+ const again=(await h.ask('similar',args)).result.items;
+ assert.ok(!again.some(x=>x.repo.full_name===matches[0].repo.full_name));
+});
+test('remembering a position can be disabled or allowed to expire after seven days',async()=>{
+ const h=harness();const repo=(await h.ask('batch')).result.items[0].repo;
+ const open=()=>h.ask('feedback',{repo,action:'opened',value:true});
+ await open();
+ const other=harness();other.local.rcState=structuredClone(h.local.rcState);
+ other.local.rcState.position.time-=8*86400000;
+ assert.equal((await other.ask('init')).result.resume,null);
+ assert.equal(other.local.rcState.position,undefined);
+ await h.ask('settings',{settings:{rememberPosition:false}});await open();
+ assert.equal((await h.ask('init')).result.resume,null);
+ assert.equal(h.local.rcState.position,undefined);
 });
