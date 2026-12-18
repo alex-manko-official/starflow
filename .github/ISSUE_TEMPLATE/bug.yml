@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a problem with the feed, recommendations, or installation.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security or privacy issues, follow [SECURITY.md](https://github.com/alex-manko-official/starflow/blob/main/SECURITY.md). Keep tokens, usernames, private project names, and personal activity out of this form.
+  - type: input
+    id: environment
+    attributes:
+      label: Starflow version, Chrome version, and OS
+      placeholder: Starflow 1.5.0, Chrome 140, Linux
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the view, language filter, and topics. Use public or invented examples.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: What happened and what did you expect?
+      description: For visual issues, include a cropped and redacted screenshot if helpful.
+    validations:
+      required: true
