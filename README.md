@@ -1,49 +1,48 @@
-<img src="icons/starflow.svg" width="80" height="80" alt="Starflow pixel star">
+![Starflow pixel star flying over a mountain valley at sunset](banner.png)
 
 # Starflow
 
-Starflow adds a personalized repository feed to the center of your GitHub homepage in Chrome. It uses your public stars, your own projects and your feedback to suggest repositories and explain why they appear. Recommendations run on your device. You can start without an API token or a separate server.
+**Turn your GitHub stars into a feed of projects worth exploring.**
 
-[Download the latest release](https://github.com/alex-manko-official/starflow/releases/latest) · [Report an issue](https://github.com/alex-manko-official/starflow/issues)
+Starflow brings personalized recommendations to the center of [GitHub Home](https://github.com/) in Chrome. Preview a README, follow a trail of related tools and save the ones you want to try. Your regular dashboard is one click away.
+
+**[Download Starflow 1.4.2 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.4.2/Starflow-1.4.2.zip)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [MIT](LICENSE)
+
+![Starflow on GitHub Home. Preview delta, use More like this to find Zellij, then bookmark it and open Saved.](demo.gif)
+
+*This animation replays a test session with sample GitHub data. [Record the unpacked extension in Chromium](CONTRIBUTING.md#exercise-the-unpacked-extension).*
+
+## From one star to your next tool
+
+Suppose you like Rust command-line tools. A card for **delta** catches your eye because it highlights Git diffs. Open **README** to see how to try it. Choose **More like this** to explore up to three related projects right below the card. **Save** a terminal workspace like **Zellij** for later. Your GitHub stars stay exactly as they were.
+
+| When you want to… | Try this |
+| --- | --- |
+| Find something early | Pick **New projects** for repositories created in the past year, or **Hidden gems** for projects with 5 to 1,000 stars. |
+| Steer the next batch | Filter by language, mark a project **Interested**, or choose **Hide**. You can undo a hide from the notification. |
+| Get a fresh selection | Click the circular arrow. Recent picks give way to similarly relevant alternatives when available. |
+| Pick up where you left off | Open **Saved** for local bookmarks or **Continue from** to revisit your last project with its filters. |
+| Get back to work | Select **Dashboard** for GitHub’s original widgets. The header, sidebars, theme and page scroll stay familiar. |
 
 ## Install in Chrome
 
-1. Download **Starflow-1.4.2.zip** from the [release assets](https://github.com/alex-manko-official/starflow/releases/tag/v1.4.2) and extract it to a permanent folder.
-2. Open `chrome://extensions` in Chrome 120 or later and turn on **Developer mode**.
-3. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
-4. Sign in to [GitHub](https://github.com/) and refresh your homepage. **For you** appears in the center of the page, alongside **Dashboard** and **Saved**.
-5. Click the gear icon next to the language filter to open **Feed settings**. Check your username and add up to 12 topics, such as `rust, cli, machine-learning`.
+You need Chrome 120 or later and a signed-in GitHub account. The extension runs without a token, a separate account or a build step.
 
-Keep the extracted folder in place. To upgrade an existing unpacked installation, replace the extension files in the same folder, click **Reload** on the Starflow card in `chrome://extensions`, then refresh GitHub.
+1. Download **[Starflow-1.4.2.zip](https://github.com/alex-manko-official/starflow/releases/tag/v1.4.2)** from the release assets. Extract it to a folder you can keep in place.
+2. Open `chrome://extensions` and enable **Developer mode**.
+3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
+4. Refresh [GitHub Home](https://github.com/). Open **For you**, then use the gear icon to check your username and add up to 12 topics. Try `rust, cli, terminal`.
 
-You can also load the root of a local checkout directly. No build step is required.
-
-## Explore the homepage
-
-Use **For you** to browse recommendations. Choose **Dashboard** to reveal GitHub’s original widgets, including Copilot, pull requests and issues, without leaving the page. The header, sidebars and page scrollbar stay in place. The extension follows the current GitHub theme.
-
-**Saved** shows bookmarks from this device. The toolbar icon opens GitHub Home from other pages, leaving your current tab intact. Repository pages have no floating launcher or overlay.
-
-### Filters and views
-
-| View | What you will find |
-| --- | --- |
-| **For you** | Personalized picks based on your stars, projects and feedback |
-| **New projects** | Repositories created in the past year |
-| **Hidden gems** | Projects with 5 to 1,000 stars |
-| **Saved** | Repositories you have bookmarked on this device |
-
-Click the circular arrow next to the language filter for a new mix. Reopening Home also redraws the feed. Recent results get lower priority when similarly relevant alternatives exist. Narrow filters and small pools can still produce repeats. Saved bookmarks keep their usual order.
-
-Filter by programming language or scroll to load up to 12 more results. Each card shows why the project appeared, its star and fork counts, and the time of its latest push. Open the repository to read the full details on GitHub.
-
-Open **README** for a short text preview right in the card. **More like this** inserts up to three related projects underneath it. They must share a topic or have similar names or descriptions. Your filters still apply. You can keep exploring from any new card.
-
-When you come back to Home, **Continue from** restores the last project or README you opened in For you, followed by up to 11 more cards from that visit. It also restores your filters. The fresh feed remains the default. Choose **×** to forget this position or turn off **Continue on return** in Feed settings. Unavailable, hidden or newly excluded cards may be skipped.
-
-Choose **Interested** to encourage similar recommendations, **Save** to keep a local bookmark, or **Hide** to remove a project from future recommendations. You can undo a hide from the notification. Saving a project leaves your GitHub stars unchanged.
+**Updating an existing install?** Replace the files in the same folder, click **Reload** on the Starflow card in `chrome://extensions` and refresh GitHub.
 
 ## How recommendations work
+
+Starflow builds a profile from your public stars, projects and feedback. It searches GitHub for candidates and ranks them on your device. Each card explains a match. If you have few stars, start with a couple of topics and use **Interested** to guide the next batch.
+
+The feed mixes close matches so each visit can surface something new. A narrow filter can still produce repeats. You can scroll for up to 12 more cards at a time.
+
+<details>
+<summary><strong>See the ranking signals and weights</strong></summary>
 
 1. **Build a profile.** Starflow imports up to 300 recent public stars without a token or 500 with one, plus up to 100 of your own public repositories. It also uses your chosen topics, likes, saves, clicks and optional visits. Older stars and feedback gradually carry less weight.
 2. **Find candidates.** GitHub Search provides matches for your top topics and languages, alongside active and recently created projects. Starflow merges results across queries and removes duplicates.
@@ -54,13 +53,16 @@ Choose **Interested** to encourage similar recommendations, **Save** to keep a l
 7. **Estimate reading interest.** With **Active reading time** enabled, the next batch can lightly favor projects like those you paused to read. A pause is a noisy signal. The extra adjustment is capped at 0.01488 of the base score scale. Explicit feedback on the same project takes priority. The reading signal cannot bypass filters, exclusions or the relevance gate.
 8. **Draw a fresh mix.** For each slot, the engine shortlists projects close to the strongest remaining personal match and the best overall score in that group. It favors projects missing from recent batches. A weighted random draw then balances score, similarity to earlier cards and repeated owners. The engine removes each pick before drawing again. An exceptional match can still return when no close alternative exists.
 
-When you have no profile history, the feed starts with active, popular and recently created projects. New feedback influences subsequent batches. The model uses hand-tuned weights and a small sample of public activity. The model uses repository metadata. README text is only used for display.
+When you have no profile history, the feed starts with active, popular and recently created projects. New feedback influences subsequent batches. Ranking uses hand-tuned weights, repository metadata and a small sample of public activity. README text is only used for display.
 
-## Active reading time
+</details>
+
+<details>
+<summary><strong>How reading pauses affect the feed, with a reproducible comparison</strong></summary>
 
 After a wheel, touch or keyboard scroll, Starflow waits 400 ms for movement to settle. It samples one card near the center of the viewport every 200 ms. At least 65% of the card height must be visible, relative to the viewport for very tall cards. The page must be visible and focused. Hiding the tab, opening settings, navigating away or stalling the timer interrupts the measurement.
 
-Scrolling again confirms a pause. A continuous look of at least 2.5 seconds gives a small hint, with a second level at 6.5 seconds. After 12 seconds without a navigation gesture, the unconfirmed pause is discarded. Fast skips never count against a repository. The feature starts enabled. Turn off **Feed settings → Active reading time** to use the previous scoring behavior.
+Scrolling again confirms a pause. A continuous look of at least 2.5 seconds gives a small hint, with a second level at 6.5 seconds. After 12 seconds without a navigation gesture, the unconfirmed pause is discarded. Fast skips never count against a repository. The feature starts enabled. Turn off **Feed settings → Active reading time** to stop collecting these hints.
 
 ### Offline comparison with 1.3.0
 
@@ -75,15 +77,28 @@ Each scenario used the same 2,000 random seeds, 96 synthetic projects split acro
 
 These results show the cost of mistaken pauses as well as the benefit of informative ones. They do not measure user retention or establish real-world accuracy. Run `node tests/compare.cjs` to compare with hints disabled. To use the historical engine, run `git show v1.3.0:recommender.js > ../baseline.cjs` followed by `node tests/compare.cjs ../baseline.cjs`.
 
-## Privacy and permissions
+</details>
+
+## Privacy and controls
+
+Recommendations run locally. GitHub receives the API requests needed to find and display projects. Starflow has no separate analytics service.
+
+- **Active reading time** is on by default. A confirmed pause can slightly influence later cards. Hints expire after 15 minutes or when you leave Home. You can turn this off in **Feed settings**.
+- **Continue on return** remembers one reading position for up to seven days. Click **×** to forget it. Visit tracking is a separate option and starts off.
+- **Reset local data** clears your profile data, including bookmarks and feedback. Switching usernames also clears your saved projects and feedback. Use **Remove token** separately if you added one.
+
+<details>
+<summary><strong>Permissions, API requests and storage lifetimes</strong></summary>
 
 - **GitHub access.** A content script on `github.com` detects navigation and reads your username on the homepage. It displays the feed only on a recognized, signed-in personal dashboard. The toolbar action uses `activeTab` to open GitHub Home.
-- **Network requests.** The extension reads public repository data from `api.github.com`. GitHub receives the relevant usernames, repository names and search terms. Starflow has no separate analytics service.
+- **Network requests.** The extension reads public repository data from `api.github.com`. GitHub receives the relevant usernames, repository names and search terms.
 - **Reading and discovery.** Opening a preview requests the README from the GitHub API. The worker keeps up to 24 short plain-text excerpts in memory for reuse for up to 30 minutes. It loads no embedded images or scripts. A similarity request can run one additional GitHub search. Both features count against GitHub API limits.
 - **Session and resume.** The short-term ranking context stays in the current page. Your usual feedback and project clicks still update your local profile. With Continue on return enabled (default), Chrome stores one position with project names, filters and a timestamp, discarded on the first check after seven days. The page keeps up to four temporary reading hints in memory. Each contains repository metadata, a coarse level and a timestamp for decay. These expire after 15 minutes or when you leave Home. The extension sends hints to its local worker only. It never writes raw timing events to storage or sends them to GitHub.
 - **Local storage.** Chrome stores your profile, feedback, saved projects and recommendation cache. To reduce repeats, the extension keeps up to 20 recent batches of repository names, filter settings and timestamps locally. It ignores batches older than 72 hours and removes them on the next feed request. This history is separate from optional visit tracking, which is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
 - **Profile changes.** Changing the username clears local recommendations, feedback and saved projects for the previous profile.
 - **Optional token.** Under **API token and advanced settings**, use a fine-grained, read-only token limited to public resources. Reading your own stars may require read access to **Starring**. Chrome keeps the token in extension session storage until the browser restarts or the extension reloads.
+
+</details>
 
 ## Troubleshooting
 
@@ -95,7 +110,21 @@ These results show the cost of mistaken pauses as well as the benefit of informa
 
 See GitHub’s documentation on [stars](https://docs.github.com/en/rest/activity/starring), [search](https://docs.github.com/en/rest/search/search) and [REST API limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
-## Development
+## Contribute
+
+Found a recommendation that keeps coming back? [Open an issue](https://github.com/alex-manko-official/starflow/issues) with your filters and a public example. For a privacy or security concern, follow the [security policy](SECURITY.md) before sharing details.
+
+To start developing, load the repository root as an unpacked extension. Run these checks with Node.js 22.
+
+```sh
+node --test tests/*.test.js
+node tests/compare.cjs
+```
+
+[GitHub Actions](.github/workflows/tests.yml) also runs an unpacked Chromium test and scans the fetched history on pushes and pull requests. The [contributing guide](CONTRIBUTING.md) covers browser tests, demo recording and pull requests.
+
+<details>
+<summary><strong>Code map</strong></summary>
 
 | Files | Purpose |
 | --- | --- |
@@ -107,16 +136,8 @@ See GitHub’s documentation on [stars](https://docs.github.com/en/rest/activity
 | `options.html`, `options.css`, `options.js` | Profile, token and data settings |
 | `tests/` | Ranking, service worker and browser tests |
 
-Run the automated tests from the repository root with Node.js 20 or later.
+</details>
 
-```sh
-node --test tests/*.test.js
-```
+## License
 
-Homepage tests exercise the content script with a small DOM fixture. Service worker tests use mock GitHub responses. The optional browser smoke test requires Playwright and a Chromium build that supports unpacked extensions. Set `CHROMIUM` to your browser executable if it differs from `/usr/bin/chromium`.
-
-```sh
-node tests/browser-test.cjs
-```
-
-The browser test loads a synthetic GitHub page and mocked API responses. To check a live installation, switch between For you and Dashboard, scroll through several batches, save and hide a project, switch languages, and verify Saved. Visit a repository and navigate back to check that the feed appears only once.
+[MIT](LICENSE) © 2026 Starflow contributors.
