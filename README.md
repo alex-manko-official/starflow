@@ -1,4 +1,4 @@
-<img src="icons/starflow.svg" width="72" height="72" alt="Starflow ribbon icon">
+<img src="icons/starflow.svg" width="80" height="80" alt="Starflow pixel star">
 
 # Starflow
 
@@ -8,7 +8,7 @@ Starflow adds a personalized repository feed to the center of your GitHub homepa
 
 ## Install in Chrome
 
-1. Download **Starflow-1.4.1.zip** from the [release assets](https://github.com/alex-manko-official/starflow/releases/tag/v1.4.1) and extract it to a permanent folder.
+1. Download **Starflow-1.4.2.zip** from the [release assets](https://github.com/alex-manko-official/starflow/releases/tag/v1.4.2) and extract it to a permanent folder.
 2. Open `chrome://extensions` in Chrome 120 or later and turn on **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Sign in to [GitHub](https://github.com/) and refresh your homepage. **For you** appears in the center of the page, alongside **Dashboard** and **Saved**.
