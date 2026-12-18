@@ -39,7 +39,7 @@ function since(value){let d=Math.max(0,Math.floor((Date.now()-Date.parse(value))
 
 let nativeFeed=null, wasHidden=false, view='for-you', mode='for-you', language='';
 let initialized=false, stats=null, epoch=0, generation=0, inflight=false, hasMore=false, pendingForce=false;
-let seen=new Set(), settingsOpen=false, profileInput,topicInput,collabCheck,visitCheck,positionCheck,readingCheck,settingsDialog;
+let seen=new Set(), settingsOpen=false, profileInput,topicInput,followCheck,collabCheck,visitCheck,positionCheck,readingCheck,settingsDialog;
 let recent=[];
 function signal(repo,action,enabled=true){
  const key=repo.full_name.toLowerCase(),now=Date.now();
@@ -71,7 +71,7 @@ const setOption=(select,value,text)=>{const o=el('option','',text);o.value=value
 const selectMode=el('select','control'), selectLang=el('select','control');
 selectMode.setAttribute('aria-label','Filter repositories');
 selectLang.setAttribute('aria-label','Programming language');
-for(const [v,t] of [['for-you','All repositories'],['new','New projects'],['small','Hidden gems']])setOption(selectMode,v,t);
+for(const [v,t] of [['for-you','All repositories'],['trending','Trending for you'],['weekly','Weekly picks'],['new','New projects'],['small','Hidden gems']])setOption(selectMode,v,t);
 setOption(selectLang,'','All languages');
 selectMode.addEventListener('change',()=>{mode=selectMode.value;reload();});
 selectLang.addEventListener('change',()=>{language=selectLang.value;reload();});
@@ -91,7 +91,51 @@ section.append(controls,context);
 panel.append(nav,section);
 mount.append(panel);
 buildSettings();
-section.append(settingsDialog,notice,resumeBar,feed,status,sentinel);
+const welcome=el('section','welcome');
+welcome.hidden=true;
+section.append(settingsDialog,welcome,notice,resumeBar,feed,status,sentinel);
+function showWelcome(){
+ const selected=new Set(stats.settings.topics);
+ const heading=el('h2','','What are you building?');
+ const star=icon('star',36);
+ star.setAttribute('viewBox','0 0 16 16');star.setAttribute('stroke','none');
+ star.setAttribute('shape-rendering','crispEdges');
+ star.replaceChildren();
+ for(const [fill,d] of [
+ ['#E6225C', 'M1 6H15V8H14V9H13V12H14V15H11V14H9V13H7V14H5V15H2V12H3V9H2V8H1Z'],
+ ['#FF6977', 'M7 1H9V2H10V4H11V5H15V6H16V7H14V8H13V9H12V10H13V14H11V13H9V12H7V13H5V14H3V10H4V9H3V8H2V7H0V6H1V5H5V4H6V2H7Z'],
+ ['#171526', 'M6 6H7V9H6ZM9 6H10V9H9Z']
+ ]){
+   const path=document.createElementNS(star.namespaceURI,'path');
+   path.setAttribute('fill',fill);path.setAttribute('d',d);star.append(path);
+ }
+ const chips=el('div','interests');
+ const apply=btn('primary','Tune my feed',null,()=>complete(true));
+ const skip=btn('skip','Skip for now',null,()=>complete(false));
+ for(const [id,name] of [['developer-tools','Dev tools'],['machine-learning','AI / ML'],['web-development','Web'],['cli','CLI'],['game-development','Games'],['self-hosted','Self-hosted'],['rust','Rust'],['python','Python']]){
+   const chip=btn('interest',name,null,()=>{
+     if(selected.has(id))selected.delete(id);else selected.add(id);
+     chip.setAttribute('aria-pressed',String(selected.has(id)));apply.disabled=!selected.size;
+   });
+   chip.setAttribute('aria-pressed',String(selected.has(id)));chips.append(chip);
+ }
+ async function complete(customize){
+   const before=generation;
+   apply.disabled=skip.disabled=true;
+   try{
+     const updated=await call('settings',{settings:{welcome:false,...(customize?{topics:[...selected]}:{})}});
+     if(before!==generation)return;
+     welcome.hidden=true;welcome.replaceChildren();
+     if(customize){stats=updated;renderStats();reload();}
+   }catch(e){showToast(e.message);}
+   finally{skip.disabled=false;apply.disabled=!selected.size;}
+ }
+ apply.disabled=!selected.size;
+ welcome.setAttribute('aria-label','Personalize Starflow');
+ welcome.replaceChildren(append(el('div','intro'),star,append(el('div'),heading,el('p','muted','Choose a few topics or start exploring below.'))),
+   chips,append(el('div','intro-actions'),apply,skip,el('span','muted','J / K to move between projects')));
+ welcome.hidden=view!=='for-you'||settingsOpen;
+}
 panel.append(toast);
 panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&settingsOpen){e.stopPropagation();toggleSettings(false);}});
 const active=()=>root.isConnected&&view!=='dashboard'&&!!nativeFeed;
@@ -124,7 +168,7 @@ function sampleReading(){
 }
 function navigateReading(e){
  if(!e.isTrusted||!readingAllowed()||e.ctrlKey||e.altKey||e.metaKey)return;
- if(e.type==='keydown'&&(!['PageDown','PageUp','ArrowDown','ArrowUp',' '].includes(e.key)
+ if(e.type==='keydown'&&(!['j','k','PageDown','PageUp','ArrowDown','ArrowUp',' '].includes(e.key)
    ||e.target?.matches?.('input,textarea,select,button,[contenteditable]')))return;
  if(e.type==='wheel'&&!e.deltaY)return;
  lastNavigation=performance.now();
@@ -135,6 +179,28 @@ for(const type of ['wheel','touchmove','keydown'])window.addEventListener(type,n
 window.addEventListener('scroll',()=>{if(readingTimer!==null){if(readingAllowed())clock.scroll(performance.now());else clearLook();}},{passive:true});
 for(const event of ['blur','pagehide','resize'])window.addEventListener(event,clearLook);
 document.addEventListener('visibilitychange',clearLook);
+window.addEventListener('keydown',async e=>{
+ if(!active()||!initialized||settingsOpen||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!['j','k'].includes(e.key))return;
+ const target=e.target===root?shadow.activeElement:e.target;
+ if(target?.isContentEditable||target?.closest?.('input,textarea,select,button,[role="textbox"],[role="combobox"],[role="dialog"]')
+    ||(e.target!==root&&e.target!==document.body&&e.target!==document.documentElement)
+    ||document.querySelector('dialog[open],[aria-modal="true"]:not([hidden])'))return;
+ const cards=Array.from(feed.children);
+ if(!cards.length)return;
+ const step=e.key==='j'?1:-1;
+ const focused=target?.closest?.('.repo-card');
+ const visible=node=>node.getBoundingClientRect().bottom>0&&node.getBoundingClientRect().top<window.innerHeight;
+ let index=focused&&visible(focused)?cards.indexOf(focused)+step:cards.findIndex(visible);
+ if(index<0)return;
+ e.preventDefault();e.stopPropagation();
+ if(index===cards.length&&hasMore){
+   const before=epoch;await loadMore();if(before!==epoch)return;
+ }
+ const next=feed.children[index];
+ if(!next)return;
+ next.querySelector('.repo-title').focus({preventScroll:true});
+ next.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+},true);
 function hints(){
  reading=reading.filter(x=>Date.now()-x.time<900000);
  return view==='for-you'&&stats?.settings?.readingTime===true?reading.slice():[];
@@ -173,25 +239,27 @@ function buildSettings(){
  const field=(title,input,help)=>append(el('label','field-wrap'),el('strong','',title),input,el('small','',help));
  const toggle=(title,help)=>{const input=el('input');input.type='checkbox';return {input,wrap:append(el('label','toggle'),append(el('div'),el('strong','',title),el('small','',help)),input)}};
  const c=toggle('Collaborative filtering','Include repositories starred by people who share your interests.'),v=toggle('Repository visits','Use visits to public GitHub repositories to personalize your feed.');collabCheck=c.input;visitCheck=v.input;
+ const follows=toggle('People you follow','Include recent public stars from up to three accounts you follow each day.');followCheck=follows.input;
  const position=toggle('Continue on return','Remember the last project or README you opened in For you for up to seven days.');positionCheck=position.input;
  const timing=toggle('Active reading time','Lightly favor projects like those you pause to read in For you. Hints stay in this tab for up to 15 minutes.');readingCheck=timing.input;
  const err=el('p','error');err.hidden=true;
  const save=btn('primary full','Save and refresh','refresh');save.type='submit';
- form.append(top,profile,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),c.wrap,v.wrap,position.wrap,timing.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
+ form.append(top,profile,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),c.wrap,follows.wrap,v.wrap,position.wrap,timing.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
  form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;err.hidden=true;
-   try{stats=await call('settings',{settings:{username:profileInput.value.trim(),topics:topicInput.value,collaborative:collabCheck.checked,visits:visitCheck.checked,rememberPosition:positionCheck.checked,readingTime:readingCheck.checked}});recent=[];reading=[];resumeBar.hidden=true;renderStats();toggleSettings(false);reload();}catch(e){err.textContent=e.message;err.hidden=false;}finally{save.disabled=false;}
+   try{stats=await call('settings',{settings:{username:profileInput.value.trim(),topics:topicInput.value,welcome:false,following:followCheck.checked,collaborative:collabCheck.checked,visits:visitCheck.checked,rememberPosition:positionCheck.checked,readingTime:readingCheck.checked}});recent=[];reading=[];welcome.replaceChildren();resumeBar.hidden=true;renderStats();toggleSettings(false);reload();}catch(e){err.textContent=e.message;err.hidden=false;}finally{save.disabled=false;}
  });
  settingsDialog.id='feed-settings';settingsDialog.append(form);panel.append(settingsDialog);
 }
 
 function toggleSettings(value){
  clearLook();settingsOpen=value;
- settingsDialog.hidden=!value;
+ settingsDialog.hidden=!value;welcome.hidden=value||view!=='for-you'||!welcome.children.length;
  settingsBtn.setAttribute('aria-expanded',String(value));
  if(value){
    const s=stats?.settings||{};
    profileInput.value=s.username||'';
    topicInput.value=(s.topics||[]).join(', ');
+   followCheck.checked=!!s.following;
    collabCheck.checked=s.collaborative!==false;
    visitCheck.checked=!!s.visits;
    readingCheck.checked=s.readingTime!==false;
@@ -205,12 +273,13 @@ function renderView(){
  }
  section.hidden=view==='dashboard';
  selectMode.hidden=view==='saved';
- refresh.hidden=view==='saved';
+ welcome.hidden=view!=='for-you'||settingsOpen||!welcome.children.length;
+ refresh.hidden=view==='saved'||mode==='weekly';
  if(nativeFeed){
    nativeFeed.hidden=wasHidden||view!=='dashboard';
    nativeFeed.toggleAttribute('data-starflow-hidden',view!=='dashboard');
  }
- context.textContent=view==='saved'?'Bookmarked on this device':mode==='new'?'Created in the past year':mode==='small'?'Projects with 5 to 1,000 stars':'';
+ context.textContent=view==='saved'?'Bookmarked on this device':mode==='weekly'?'Up to 7 picks · Refreshes Monday at 00:00 UTC · Language filters this list':mode==='trending'?'Recently active projects ranked by star growth and your interests':mode==='new'?'Created in the past year':mode==='small'?'Projects with 5 to 1,000 stars':'';
  context.hidden=!context.textContent;
 }
 function switchView(next){
@@ -350,7 +419,7 @@ function card(item){
  });
  readme.setAttribute('aria-expanded','false');
  const discover=append(el('div','discover-tools'),readme);
- if(view==='for-you'){
+ if(view==='for-you'&&mode!=='weekly'){
    const more=btn('discover similar','More like this',null,async()=>{
      const before=epoch;more.disabled=true;more.textContent='Finding matches…';
      try{
@@ -431,7 +500,7 @@ function detach(){
  epoch++;generation++;observer.disconnect();hasMore=false;initialized=false;
  if(nativeFeed){nativeFeed.hidden=wasHidden;nativeFeed.removeAttribute('data-starflow-hidden');}
  nativeFeed=null;recent=[];reading=[];resumeBar.hidden=true;
- root.remove();toast.hidden=true;feed.replaceChildren();seen.clear();
+ welcome.hidden=true;welcome.replaceChildren();root.remove();toast.hidden=true;feed.replaceChildren();seen.clear();
 }
 async function attach(target){
  if(nativeFeed===target&&root.isConnected)return;
@@ -444,10 +513,19 @@ async function attach(target){
  renderView();loading();
  const session=++generation;
  try{
-   const init=await call('init',{detected:detected()});
+   const init=await call('init',{detected:detected(),home:true});
    if(generation!==session||nativeFeed!==target||!root.isConnected)return;
    initialized=true;stats=init;renderStats();
-   if(view!=='dashboard'){reload(pendingForce);if(view==='for-you')offerResume(init.resume);}
+   if(init.welcome)showWelcome();
+   if(view==='for-you'&&mode==='for-you'&&!language&&!pendingForce&&init.cached?.length){
+     for(const item of init.cached){seen.add(item.repo.full_name.toLowerCase());feed.append(card(item));}
+     hasMore=true;finish();observer.observe(sentinel);
+     const before=epoch;
+     call('warm',{detected:detected()}).then(fresh=>{
+       if(before===epoch&&active()&&fresh.settings){stats=fresh;renderStats();}
+     }).catch(()=>{});
+   }else if(view!=='dashboard')reload(pendingForce);
+   if(view==='for-you')offerResume(init.resume);
  }catch(e){
    if(generation!==session||nativeFeed!==target||!root.isConnected)return;
    notice.hidden=false;notice.textContent=e.message;

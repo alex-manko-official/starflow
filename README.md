@@ -6,13 +6,26 @@
 
 Starflow brings personalized recommendations to the center of [GitHub Home](https://github.com/) in Chrome. Preview a README, follow a trail of related tools and save the ones you want to try. Your regular dashboard is one click away.
 
-**[Download Starflow 1.4.2 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.4.2/Starflow-1.4.2.zip)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [MIT](LICENSE)
+**[Download Starflow 1.5.0 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.5.0/Starflow-1.5.0.zip)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
 ![Starflow on GitHub Home. Preview delta, use More like this to find Zellij, then bookmark it and open Saved.](demo.gif)
 
 **[Watch the 16-second Retro film with sound](Starflow.mp4)** · [Record a Chromium demo](CONTRIBUTING.md#exercise-the-unpacked-extension)
 
 *The animation uses sample GitHub data from a Starflow test session.*
+
+## Discovery Update · 1.5.0
+
+**Start anywhere.** Choose topics on your first visit or skip straight to a varied mix of active projects. On return visits, Starflow can show a fresh selection from the local cache while it checks for updates. The cards already on screen stay in place.
+
+**Pick your pace.** Open the repository filter to switch between two new views.
+
+| View | What you get |
+| --- | --- |
+| Trending for you | Active projects matched to your interests. Starflow measures daily star growth between local observations one to seven days apart. For projects up to 90 days old without a recent measurement, it estimates the pace since launch. Each card labels its signal. This is Starflow’s own ranking. |
+| Weekly picks | Up to seven matches, selected on your first visit to this view each week. The list resets Monday at 00:00 UTC. Filtering by language narrows the same list. Hiding or starring a project can remove it. Changing topics or discovery sources starts a new selection. |
+
+**Browse from the keyboard.** Press **J** to focus the next project, **K** to go back and **Enter** to open the focused link. Shortcuts pause in form controls, feed settings and Dashboard.
 
 ## From one star to your next tool
 
@@ -30,7 +43,7 @@ Suppose you like Rust command-line tools. A card for **delta** catches your eye 
 
 You need Chrome 120 or later and a signed-in GitHub account. The extension runs without a token, a separate account or a build step.
 
-1. Download **[Starflow-1.4.2.zip](https://github.com/alex-manko-official/starflow/releases/tag/v1.4.2)** from the release assets. Extract it to a folder you can keep in place.
+1. Download **[Starflow-1.5.0.zip](https://github.com/alex-manko-official/starflow/releases/tag/v1.5.0)** from the release assets. Extract it to a folder you can keep in place.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Refresh [GitHub Home](https://github.com/). Open **For you**, then use the gear icon to check your username and add up to 12 topics. Try `rust, cli, terminal`.
@@ -53,9 +66,9 @@ The feed mixes close matches so each visit can surface something new. A narrow f
 5. **Rank by fit.** Content relevance contributes 60% of the base score, shared stars 15%, activity 11%, popularity 8% and freshness 6%. Similarity to hidden projects can subtract up to 23 percentage points. With a profile, candidates need a topic, language, description or collaborative match. Selecting a language explicitly counts as a match.
 6. **Adapt during browsing.** The next batch takes up to eight distinct recent projects into account. Interested, Save and More like this count more than opening a repository or previewing its README. Hide takes precedence. The extra weight fades with time and subsequent actions. It expires after 30 minutes. As similar projects fill the batch, their extra boost shrinks to leave room for other interests. Existing cards stay in place.
 7. **Estimate reading interest.** With **Active reading time** enabled, the next batch can lightly favor projects like those you paused to read. A pause is a noisy signal. The extra adjustment is capped at 0.01488 of the base score scale. Explicit feedback on the same project takes priority. The reading signal cannot bypass filters, exclusions or the relevance gate.
-8. **Draw a fresh mix.** For each slot, the engine shortlists projects close to the strongest remaining personal match and the best overall score in that group. It favors projects missing from recent batches. A weighted random draw then balances score, similarity to earlier cards and repeated owners. The engine removes each pick before drawing again. An exceptional match can still return when no close alternative exists.
+8. **Draw a fresh mix.** For each slot, the engine shortlists projects close to the strongest remaining personal match and the best overall score in that group. It favors projects missing from recent batches. A weighted random draw then balances score, similarity to earlier cards and repeated owners. The engine removes each pick before drawing again. A project delivered twice in the last 20 batches within 72 hours sits out new draws. Projects with a known last push or update over a year ago also sit out. Saved bookmarks remain accessible.
 
-When you have no profile history, the feed starts with active, popular and recently created projects. New feedback influences subsequent batches. Ranking uses hand-tuned weights, repository metadata and a small sample of public activity. README text is only used for display.
+When you have no profile history, the feed combines active projects, recent launches and a rotating topic. It favors different languages among close matches in the first six slots. New feedback influences subsequent batches. Ranking uses hand-tuned weights, repository metadata and a small sample of public activity. README text is only used for display.
 
 </details>
 
@@ -85,6 +98,7 @@ These results show the cost of mistaken pauses as well as the benefit of informa
 
 Recommendations run locally. GitHub receives the API requests needed to find and display projects. Starflow has no separate analytics service.
 
+- **People you follow** is off by default. When enabled, Starflow samples up to three accounts a day from the first 100 people you follow and reads up to 30 recent public stars per account. Their picks get a boost. The worker stores the sampled projects locally. Turning this off clears the source cache and resets Weekly picks. Your explicit feedback stays in place.
 - **Active reading time** is on by default. A confirmed pause can slightly influence later cards. Hints expire after 15 minutes or when you leave Home. You can turn this off in **Feed settings**.
 - **Continue on return** remembers one reading position for up to seven days. Click **×** to forget it. Visit tracking is a separate option and starts off.
 - **Reset local data** clears your profile data, including bookmarks and feedback. Switching usernames also clears your saved projects and feedback. Use **Remove token** separately if you added one.
@@ -96,7 +110,7 @@ Recommendations run locally. GitHub receives the API requests needed to find and
 - **Network requests.** The extension reads public repository data from `api.github.com`. GitHub receives the relevant usernames, repository names and search terms.
 - **Reading and discovery.** Opening a preview requests the README from the GitHub API. The worker keeps up to 24 short plain-text excerpts in memory for reuse for up to 30 minutes. It loads no embedded images or scripts. A similarity request can run one additional GitHub search. Both features count against GitHub API limits.
 - **Session and resume.** The short-term ranking context stays in the current page. Your usual feedback and project clicks still update your local profile. With Continue on return enabled (default), Chrome stores one position with project names, filters and a timestamp, discarded on the first check after seven days. The page keeps up to four temporary reading hints in memory. Each contains repository metadata, a coarse level and a timestamp for decay. These expire after 15 minutes or when you leave Home. The extension sends hints to its local worker only. It never writes raw timing events to storage or sends them to GitHub.
-- **Local storage.** Chrome stores your profile, feedback, saved projects and recommendation cache. To reduce repeats, the extension keeps up to 20 recent batches of repository names, filter settings and timestamps locally. It ignores batches older than 72 hours and removes them on the next feed request. This history is separate from optional visit tracking, which is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
+- **Local storage.** Chrome stores your profile, feedback, saved projects, cached repository metadata, star count samples and weekly project IDs. The weekly list expires at the next Monday boundary and is cleared on the next feed request. To reduce repeats, the extension keeps up to 20 recent batches of repository names, filter settings and timestamps locally. It ignores batches older than 72 hours and removes them on the next feed request. This history is separate from optional visit tracking, which is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
 - **Profile changes.** Changing the username clears local recommendations, feedback and saved projects for the previous profile.
 - **Optional token.** Under **API token and advanced settings**, use a fine-grained, read-only token limited to public resources. Reading your own stars may require read access to **Starring**. Chrome keeps the token in extension session storage until the browser restarts or the extension reloads.
 
@@ -114,7 +128,7 @@ See GitHub’s documentation on [stars](https://docs.github.com/en/rest/activity
 
 ## Contribute
 
-Found a recommendation that keeps coming back? [Open an issue](https://github.com/alex-manko-official/starflow/issues) with your filters and a public example. For a privacy or security concern, follow the [security policy](SECURITY.md) before sharing details.
+See the [roadmap](ROADMAP.md) for what we are testing next. Found a recommendation that keeps coming back? [Open an issue](https://github.com/alex-manko-official/starflow/issues) with your filters and a public example. For a privacy or security concern, follow the [security policy](SECURITY.md) before sharing details.
 
 To start developing, load the repository root as an unpacked extension. Run these checks with Node.js 22.
 

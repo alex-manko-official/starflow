@@ -18,6 +18,7 @@
       <label>GitHub username<input id="username" autocomplete="off" maxlength="39" placeholder="octocat"></label>
       <p>Changing your username clears saved repositories and feedback on this device.</p>
       <label>Topics<input id="topics" maxlength="240" placeholder="rust, cli, machine-learning"></label>
+      <label class="check"><input id="following" type="checkbox"> Include public stars from people I follow</label>
       <label class="check"><input id="collaborative" type="checkbox"> Use public stars from people who share my interests</label>
       <label class="check"><input id="visits" type="checkbox"> Personalize my feed using visits to public GitHub repositories</label>
       <label class="check"><input id="readingTime" type="checkbox"> Use active reading time in For you to adjust upcoming recommendations in this tab</label>
@@ -41,7 +42,7 @@
   </section>
   <section>
     <h2>Local data</h2>
-    <p>Chrome stores your imported stars, interests, feedback, saved projects and cached recommendations on this device. To reduce repeats, Starflow remembers the last 20 batches of recommendations locally for up to 72 hours. Home can remember your last opened project and up to 11 following cards for seven days. Turn off <strong>Continue on return</strong> in the Home feed settings to clear this position. Reading hints stay in this tab and expire after 15 minutes. The extension uses no third-party analytics.</p>
+    <p>Chrome stores your imported stars, interests, feedback, saved projects and cached recommendations on this device. To reduce repeats, Starflow remembers the last 20 batches of recommendations locally for up to 72 hours. Weekly picks stay local and refresh on Mondays at 00:00 UTC. Home can remember your last opened project and up to 11 following cards for seven days. Turn off <strong>Continue on return</strong> in the Home feed settings to clear this position. Reading hints stay in this tab and expire after 15 minutes. The extension uses no third-party analytics.</p>
     <p>Resetting clears feedback, saved projects, imported stars, recent recommendations, your reading position and the cache. Your username and settings stay in place.</p>
     <button id="reset" class="danger">Reset local data</button>
   </section>

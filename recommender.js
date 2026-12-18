@@ -104,15 +104,32 @@ function pick(scored,owners,shown,priorPage,previousLead,random){
   }
   return choices[weights.indexOf(1)];
 }
+// Only label growth as observed when two local samples span at least a day.
+function momentum(c,now){
+  const r=c.repo||c,days=age(r.created_at,now);
+  if(age(r.pushed_at||r.updated_at,now)>30)return null;
+  const span=(c.observed-c.baseTime)/DAY;
+  const measured=span>=1&&span<=7&&now-c.observed<2*DAY;
+  if(!measured&&days>90)return null;
+  const pace=measured?(r.stargazers_count-c.baseStars)/span:r.stargazers_count/Math.max(days,1);
+  if(!(pace>0))return null;
+  return {strength:clamp(Math.log1p(pace)/Math.log(101)),measured};
+}
 function recommend(candidates,p,options={}){
   const now=options.now??Date.now(),mode=options.mode||'for-you',limit=options.limit||16;
   const excludes=new Set((options.exclude||[]).map(x=>String(x).toLowerCase()));
+  const history=recentHistory(options.history,now);
+  const counts=new Map();
+  for(const batch of history)for(const k of new Set(batch.keys))counts.set(k,(counts.get(k)||0)+1);
   const unique=new Map();
   for(const c of candidates){const r=c.repo||c;const k=key(r);if(!k||p.excluded.has(k)||excludes.has(k)||r.private||r.archived||r.disabled||r.fork)continue;
+    if((counts.get(k)||0)>=2||age(r.pushed_at||r.updated_at,now)>365&&!!(r.pushed_at||r.updated_at))continue;
+    const trend=mode==='trending'?momentum(c,now):null;
+    if(mode==='trending'&&!trend)continue;
     if(options.language&&r.language.toLowerCase()!==options.language.toLowerCase())continue;
     if(mode==='small'&&(r.stargazers_count<5||r.stargazers_count>1000))continue;
     if(mode==='new'&&age(r.created_at,now)>365)continue;
-    if(!unique.has(k))unique.set(k,{repo:r,co:clamp(c.co||0),sources:c.sources||[]});
+    if(!unique.has(k))unique.set(k,{repo:r,co:clamp(Math.max(c.co||0,c.followed?.48:0)),followed:!!c.followed,trend,sources:c.sources||[]});
   }
   const pool=[...unique.values()];
   const df=new Map();let n=0;
@@ -171,21 +188,24 @@ function recommend(candidates,p,options={}){
     // as the batch fills with projects matching the current interest.
     const boost=Math.max(0,intent)*.062*(mode==='new'?.70:mode==='small'?.86:1);
     score+=Math.min(0,intent)*.105;
+    if(c.trend)score=.64*score+.36*c.trend.strength;
+    if(!weightSum&&c.followed)score+=.10;
     if(mode==='new')score=.70*score+.30*freshness;
     if(mode==='small')score=.86*score+.14*(1-popularity);
     let reasons=[];
+    if(c.trend)reasons.push(c.trend.measured?'Recent star growth':'Star pace since launch');
+    if(c.followed)reasons.push('Starred by someone you follow');
     if(direct>.28)reasons.push('Based on your recent picks');
     else if(attention>.10)reasons.push('Similar to projects you paused on');
     if(matched.length)reasons.push('Matches your topics · '+matched.slice(0,2).join(', '));
     if(language>.25&&r.language)reasons.push('Matches your language · '+r.language);
-    if(c.co>0.08)reasons.push('Starred by people who share your interests');
+    if(!c.followed&&c.co>0.08)reasons.push('Starred by people who share your interests');
     if(!matched.length&&semantic>.22)reasons.push('Similar project description');
     if(active>.75)reasons.push('Active development');
     if(freshness>.55)reasons.push('Recently created');
     if(!reasons.length)reasons.push(weightSum?'Explore a new interest':'Popular project');
     return {...c,v,score,baseScore:score,boost,fit,components:{intent,attention,related,relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
   });
-  const history=recentHistory(options.history,now);
   const shown=selectionMemory(history,now);
   const previous=history.find(h=>h.first&&h.mode===mode&&h.language===(options.language||''));
   const priorPage=new Set(excludes.size?[]:previous?.keys||[]);
@@ -212,7 +232,16 @@ function recommend(candidates,p,options={}){
       const scale=1/(1+exposure*.8);
       for(const row of scored)row.score=row.baseScore+scale*row.boost;
     }
-    const c=pick(scored,owners,shown,priorPage,!selected.length&&!excludes.size?previousLead:null,random);
+    // With no positive profile, spread the first few slots across languages
+    // without forcing a large drop in quality.
+    let choices=scored;
+    if(!weightSum&&!anchor&&!options.language&&selected.length<6){
+      const usedLanguages=new Set(selected.map(x=>x.repo.language));
+      const best=scored.reduce((n,x)=>Math.max(n,x.score),-Infinity);
+      const varied=scored.filter(x=>x.repo.language&&!usedLanguages.has(x.repo.language)&&x.score>=best-.12);
+      if(varied.length)choices=varied;
+    }
+    const c=pick(choices,owners,shown,priorPage,!selected.length&&!excludes.size?previousLead:null,random);
     scored.splice(scored.indexOf(c),1);
     const owner=c.repo.owner.toLowerCase();
     owners.set(owner,(owners.get(owner)||0)+1);
@@ -226,7 +255,10 @@ function recommend(candidates,p,options={}){
 function rank(candidates,p,options={}){return recommend(candidates,p,options).rows;}
 function merge(pool,incoming,source,co=0){
   for(const raw of incoming){const repo=normalize(raw);if(!repo||repo.private||repo.archived||repo.disabled||repo.fork)continue;
-    const k=key(repo),old=pool[k];pool[k]={repo,co:Math.max(old?.co||0,co),sources:[...new Set([...(old?.sources||[]),source])].slice(0,8)};
+    const k=key(repo),old=pool[k],observed=Date.now();
+    const retain=old?.repo.id===repo.id&&observed-old.baseTime<=7*DAY;
+    pool[k]={repo,observed,baseTime:retain?old.baseTime:observed,
+      baseStars:retain?old.baseStars:repo.stargazers_count,co:Math.max(old?.co||0,co),sources:[...new Set([...(old?.sources||[]),source])].slice(0,8)};
   }
   return pool;
 }

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Starflow — GitHub discovery",
   "short_name": "Starflow",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Explore personalized repository recommendations directly on your GitHub homepage. Ranked locally using your stars and feedback.",
   "permissions": [
     "storage",

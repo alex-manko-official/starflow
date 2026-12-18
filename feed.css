@@ -126,3 +126,19 @@ h2,h3,p{margin:0}
 .resume-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding:6px 8px 6px 12px;gap:8px}
 .resume{font-size:13px;white-space:normal;text-align:left;overflow-wrap:anywhere}
 .resume svg{flex-shrink:0}
+
+.repo-card:has(.repo-title:focus-visible){border-color:var(--link);box-shadow:0 0 0 1px var(--link)}
+.welcome{position:relative;overflow:hidden;padding:18px 16px 16px;margin:0 0 16px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius)}
+.welcome::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(to right,#ff6977 22%,#ff9968 22% 41%,#f8bc3e 41% 60%,#a78bfa 60% 79%,#152345 79%)}
+.intro,.intro-actions,.interests{display:flex;align-items:center;gap:12px}
+.intro h2{margin:0;font-size:17px;font-weight:600;letter-spacing:-.3px}
+.intro p{margin:1px 0 0}
+.intro-actions,.interests{flex-wrap:wrap}
+.interests{gap:7px;margin:14px 0}
+.interest{font-size:13px;font-weight:500;line-height:20px;border-radius:20px;padding:3px 11px;background:var(--subtle);border:1px solid var(--border)}
+.interest:hover,.interest[aria-pressed=true]{color:var(--link);background:var(--highlight);border-color:var(--link)}
+.interest[aria-pressed=true]::before{content:"✓ "}
+.skip{color:var(--link);font-size:13px}
+.skip:hover{text-decoration:underline}
+.intro-actions .muted{margin-left:auto;font-size:12px}
+@container(max-width:480px){.intro-actions .muted{display:none}}
