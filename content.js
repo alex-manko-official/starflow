@@ -2,100 +2,113 @@
 'use strict';
 if (document.getElementById('repocurrent-root')) return;
 const root=document.createElement('div');root.id='repocurrent-root';
-document.documentElement.append(root);
+root.setAttribute('data-turbo-temporary','');
+root.setAttribute('data-repocurrent','home');
 const shadow=root.attachShadow({mode:'closed'});
 const style=document.createElement('link');style.rel='stylesheet';style.href=chrome.runtime.getURL('feed.css');shadow.append(style);
 const mount=document.createElement('div');mount.className='rc';mount.lang='en';shadow.append(mount);
 const icons={
- logo:'<path d="M4 6h16M4 12h12M4 18h8"/><circle cx="19" cy="18" r="1.7" fill="currentColor" stroke="none"/>',
+ repo:'<path d="M5 18V5a2 2 0 0 1 2-2h12v17h-4M19 15H7a2.5 2.5 0 0 0 0 5h1"/><path d="M9 7h6m-5 10v5l2-1.6 2 1.6v-5"/>',
+ home:'<path d="M3 10 12 3l9 7v10h-6v-7H9v7H3z"/>',
  compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
  close:'<path d="m6 6 12 12M18 6 6 18"/>',
  refresh:'<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="m10 3-.8 2.5L7 6.7l-2.6-.5L2.7 9l1.8 2v2l-1.8 2 1.7 2.8 2.6-.5 2.2 1.2L10 21h4l.8-2.5 2.2-1.2 2.6.5 1.7-2.8-1.8-2v-2l1.8-2-1.7-2.8-2.6.5-2.2-1.2L14 3z"/>',
  star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
  fork:'<circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2c0 3 6 3 6 6v2m6-10v2c0 3-6 3-6 6"/>',
- clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
- arrow:'<path d="M7 17 17 7M7 7h10v10"/>',
  like:'<path d="M7 10v10H3V10zm3 10h7a2 2 0 0 0 2-1.6l1-6a2 2 0 0 0-2-2.4h-5l1-5a2 2 0 0 0-4-1l-3 6"/>',
  bookmark:'<path d="M6 4h12v17l-6-4-6 4z"/>',
  hide:'<path d="M5 12h14"/><circle cx="12" cy="12" r="9"/>',
- chevron:'<path d="m9 18 6-6-6-6"/>',
  spark:'<path d="m12 2 2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z"/>',
- menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
  external:'<path d="M13 5h6v6M19 5l-9 9M19 13v6H5V5h6"/>',
  };
-function icon(name,size=18){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('width',size);s.setAttribute('height',size);s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.65');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=icons[name]||'';return s;}
+function icon(name,size=18){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('width',size);s.setAttribute('height',size);s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.65');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');for(const m of (icons[name]||'').matchAll(/<(path|circle) ([^>]+)\/>/g)){
+ const child=document.createElementNS(s.namespaceURI,m[1]);
+ for(const attr of m[2].matchAll(/([a-z-]+)="([^"]*)"/g))child.setAttribute(attr[1],attr[2]);
+ s.append(child);
+}return s;}
 function el(tag,cls='',txt=''){const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e;}
 function btn(cls,txt,ic,fn){const b=el('button',cls);b.type='button';if(ic)b.append(icon(ic));if(txt)b.append(document.createTextNode(txt));if(fn)b.addEventListener('click',fn);return b;}
 function labelButton(b,label){b.title=label;b.setAttribute('aria-label',label);return b;}
 function append(parent,...children){parent.append(...children);return parent;}
 async function call(type,extra={}){const ans=await chrome.runtime.sendMessage({type,...extra});if(!ans?.ok)throw new Error(ans?.error||'The extension is not responding. Reload this page and try again.');return ans.result;}
 const detected=()=>document.querySelector('meta[name="user-login"]')?.content||document.querySelector('meta[name="actor-login"]')?.content||'';
-const langColors={JavaScript:'#eed657',TypeScript:'#5a9cf5',Python:'#6ca6d4',Rust:'#e38966',Go:'#5dd4e5',Java:'#d4a47b',Ruby:'#e67370',C:'#9aa5b7','C++':'#ed80a1','C#':'#85d277',Shell:'#a8d26e',Swift:'#ef9271',Kotlin:'#b18cf4',HTML:'#eb997f',CSS:'#a38beb',Vue:'#71d1ab',Dart:'#75c5fa'};
+const langColors={JavaScript:'#f1e05a',TypeScript:'#3178c6',Python:'#3572a5',Rust:'#dea584',Go:'#00add8',Java:'#d4a47b',Ruby:'#e67370',C:'#9aa5b7','C++':'#ed80a1','C#':'#85d277',Shell:'#a8d26e',Swift:'#ef9271',Kotlin:'#b18cf4',HTML:'#eb997f',CSS:'#a38beb',Vue:'#71d1ab',Dart:'#75c5fa'};
 const number=n=>Intl.NumberFormat('en',{notation:n>=1000?'compact':'standard',maximumFractionDigits:1}).format(n);
 function since(value){let d=Math.max(0,Math.floor((Date.now()-Date.parse(value))/864e5));return !Number.isFinite(d)?'—':d===0?'today':d<30?d+'d ago':d<365?Math.floor(d/30)+'mo ago':Math.floor(d/365)+'y ago';}
-let panel,scrollBox,feed,side,notice,status,observer,settingsDialog,toast,mode='for-you',language='',stats=null,seen=new Set(),busy=false,hasMore=true,epoch=0,open=false,settingsOpen=false,lastFocus=null,prevOverflow='',tombstones=[],pendingReload=false,pendingForce=false;
-const launcher=btn('launcher','Feed', 'logo',()=>openFeed());launcher.setAttribute('aria-label','Open RepoCurrent');mount.append(launcher);
-let menuBtn,profileInput,topicInput,collabCheck,visitCheck,selectLang,tabButtons={};
-const modeTitle={'for-you':'For you','new':'New projects','small':'Hidden gems','saved':'Saved'};
-const modeSubtitle={'for-you':'Discover repositories that match your interests.','new':'Repositories created in the past year.','small':'Explore projects with 5 to 1,000 stars.','saved':'Repositories you saved on this device.'};
-function showToast(message,undo){if(!toast)return;toast.replaceChildren(el('span','',message));if(undo)toast.append(btn('textbtn','Undo',null,undo));toast.hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>toast.hidden=true,6500);}
-function createUI(){
-  panel=el('section','panel');panel.setAttribute('aria-label','RepoCurrent');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
-  panel.tabIndex=-1;
-  const header=el('header','header'),brand=append(el('div','brand'),append(el('span','brand-mark'),icon('logo',26)),append(el('div','brand-text'),el('strong','','RepoCurrent'),el('span','','GitHub discovery')));
-  menuBtn=labelButton(btn('icon-btn mobile-only','', 'menu',()=>side.classList.toggle('mobile-open')),'Menu');
-  const headActions=append(el('div','head-actions'),menuBtn,labelButton(btn('icon-btn','', 'refresh',()=>reload(true)),'Refresh profile and feed'),labelButton(btn('icon-btn','', 'settings',()=>toggleSettings(true)),'Settings'),labelButton(btn('icon-btn close-btn','', 'close',closeFeed),'Close feed'));
-  header.append(brand,headActions);
-  const body=el('div','body');side=el('aside','sidebar');
-  const nav=el('nav','nav');nav.setAttribute('aria-label','Feed sections');
-  for(const [m,i] of [['for-you','compass'],['new','spark'],['small','star'],['saved','bookmark']]){const b=btn('nav-btn',modeTitle[m],i,()=>setMode(m));b.append(el('span','nav-indicator'));tabButtons[m]=b;nav.append(b);}
-  const profile=el('div','profile-section');profile.id='rc-profile';
-  side.append(nav,el('div','side-rule'),profile);
-  const info=append(el('div','side-footer'),el('span','local-dot'),' Personalized on this device',append(el('button','plain-link','Personalization settings'),icon('chevron',14)));
-  info.querySelector('button').addEventListener('click',()=>toggleSettings(true));side.append(info);
-  scrollBox=el('main','scroll');scrollBox.tabIndex=0;
-  const inner=el('div','inner');
-  const hero=el('div','hero');hero.id='rc-hero';
-  const filters=el('div','filter-row');selectLang=el('select','language-select');selectLang.setAttribute('aria-label','Programming language');selectLang.addEventListener('change',()=>{language=selectLang.value;reload();});
-  filters.append(append(el('label','filter-label'),el('span','','Language'),selectLang),el('span','feed-count'));
-  notice=el('div','notice');notice.hidden=true;notice.setAttribute('role','status');
-  feed=el('div','feed');feed.setAttribute('aria-label','Repositories');
-  status=el('div','feed-status');status.setAttribute('aria-live','polite');
-  const sentinel=el('div','sentinel');sentinel.setAttribute('aria-hidden','true');
-  inner.append(hero,filters,notice,feed,status,sentinel);scrollBox.append(inner);
-  body.append(side,scrollBox);panel.append(header,body);mount.append(panel);
-  toast=el('div','toast');toast.hidden=true;toast.setAttribute('role','status');panel.append(toast);
-  buildSettings();
-  observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&open&&!settingsOpen&&hasMore&&!busy)loadMore();},{root:scrollBox,rootMargin:'280px'});
-  observer.observe(sentinel);
-  scrollBox.addEventListener('scroll',()=>{if(open&&!busy&&hasMore&&scrollBox.scrollHeight-scrollBox.scrollTop-scrollBox.clientHeight<420)loadMore();},{passive:true});
-  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();settingsOpen?toggleSettings(false):closeFeed();}if(e.key==='Tab'){const container=settingsOpen?settingsDialog:panel;const nodes=[...container.querySelectorAll('button:not([disabled]),a[href],input,select,[tabindex="0"]')].filter(n=>n.getClientRects().length);if(nodes.length){const a=nodes[0],z=nodes.at(-1),f=shadow.activeElement;if(e.shiftKey&&f===a){e.preventDefault();z.focus();}else if(!e.shiftKey&&f===z){e.preventDefault();a.focus();}}}});
+
+let nativeFeed=null, wasHidden=false, view='for-you', mode='for-you', language='';
+let initialized=false, stats=null, epoch=0, generation=0, inflight=false, hasMore=false, pendingForce=false;
+let seen=new Set(), settingsOpen=false, profileInput,topicInput,collabCheck,visitCheck,settingsDialog;
+const panel=el('section','panel');
+panel.setAttribute('aria-label','GitHub home feed');
+const nav=el('nav','navigation');
+nav.setAttribute('aria-label','Home views');
+const tabs={}, controls=el('div','filters'), section=el('div','feed-section');
+const notice=el('div','notice'), feed=el('div','feed'), status=el('div','feed-status');
+const sentinel=el('div','sentinel'), profile=el('span','profile'), savedCount=el('span','counter');
+const toast=el('div','toast');
+notice.hidden=toast.hidden=true;
+notice.setAttribute('role','status');
+toast.setAttribute('role','status');
+status.setAttribute('aria-live','polite');
+feed.setAttribute('aria-label','Repository recommendations');
+const setOption=(select,value,text)=>{const o=el('option','',text);o.value=value;select.append(o);};
+const selectMode=el('select','control'), selectLang=el('select','control');
+selectMode.setAttribute('aria-label','Filter repositories');
+selectLang.setAttribute('aria-label','Programming language');
+for(const [v,t] of [['for-you','All repositories'],['new','New projects'],['small','Hidden gems']])setOption(selectMode,v,t);
+setOption(selectLang,'','All languages');
+selectMode.addEventListener('change',()=>{mode=selectMode.value;reload();});
+selectLang.addEventListener('change',()=>{language=selectLang.value;reload();});
+for(const [v,t,ic] of [['for-you','For you','compass'],['dashboard','Dashboard','home'],['saved','Saved','bookmark']]){
+ const b=btn('nav-btn',t,ic,()=>switchView(v));
+ b.dataset.view=v;
+ if(v==='saved')b.append(savedCount);
+ tabs[v]=b;nav.append(b);
 }
-function renderHero(){
- const hero=panel.querySelector('#rc-hero');hero.replaceChildren();
- const h=append(el('div','hero-title'),el('p','eyebrow','EXPLORE GITHUB'),el('h1','',modeTitle[mode]),el('p','subtitle',modeSubtitle[mode]));
- const graphic=append(el('div','hero-icon'),icon(mode==='saved'?'bookmark':mode==='small'?'star':mode==='new'?'spark':'compass',36));hero.append(h,graphic);
- Object.entries(tabButtons).forEach(([m,b])=>{b.classList.toggle('active',mode===m);b.setAttribute('aria-current',mode===m?'page':'false');});
+const settingsBtn=labelButton(btn('icon-btn','','settings',()=>toggleSettings(!settingsOpen)),'Feed settings');
+settingsBtn.setAttribute('aria-controls','feed-settings');
+settingsBtn.setAttribute('aria-expanded','false');
+const refresh=labelButton(btn('icon-btn','','refresh',()=>reload(true)),'Refresh profile and feed');
+controls.append(selectMode,selectLang,append(el('div','tools'),refresh,settingsBtn));
+const context=el('p','context');
+section.append(controls,context);
+panel.append(nav,section);
+mount.append(panel);
+buildSettings();
+section.append(settingsDialog,notice,feed,status,sentinel);
+panel.append(toast);
+panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&settingsOpen){e.stopPropagation();toggleSettings(false);}});
+const active=()=>root.isConnected&&view!=='dashboard'&&!!nativeFeed;
+const observer=new IntersectionObserver(entries=>{
+ if(entries.some(entry=>entry.isIntersecting))loadMore();
+},{rootMargin:'450px 0px'});
+function showToast(message,undo){
+ clearTimeout(showToast.timer);
+ toast.replaceChildren(el('span','',message));
+ if(undo)toast.append(btn('undo','Undo',null,undo));
+ toast.hidden=false;
+ showToast.timer=setTimeout(()=>toast.hidden=true,5500);
 }
 function renderStats(){
- if(!stats)return;const profile=panel.querySelector('#rc-profile');profile.replaceChildren();
+ if(!stats)return;
  const s=stats;
- profile.append(el('div','section-label','YOUR PROFILE'),append(el('div','profile-user'),el('span','avatar',(s.username||'G').slice(0,2).toUpperCase()),append(el('div','profile-user-text'),el('strong','',s.username?'@'+s.username:'Guest'),el('span','',s.username?(s.profileTime?'Synced':'Waiting to sync'):'Add a GitHub username'))));
- const counts=append(el('div','profile-counts'),append(el('div'),el('strong','',number(s.stars)),el('span','','Stars')),append(el('div'),el('strong','',number(s.own)),el('span','','Projects')),append(el('div'),el('strong','',number(s.saved)),el('span','','Saved')));
- profile.append(counts);
- if(s.topics?.length){profile.append(el('div','section-label interests-label','INTERESTS'));const topicsBox=el('div','chips');for(const t of s.topics.slice(0,7))topicsBox.append(el('span','chip',t));profile.append(topicsBox);}
- profile.append(btn('secondary full','Edit profile','settings',()=>toggleSettings(true)));
- const langs=[...new Set(['',...s.languages||[],language,...Object.keys(langColors)])];selectLang.replaceChildren();for(const lang of langs){const o=el('option','',lang||'All languages');o.value=lang;selectLang.append(o);}selectLang.value=language;
- const fc=panel.querySelector('.feed-count');fc.textContent=mode==='saved'?s.saved+' saved':s.pool?number(s.pool)+' candidates':'Finding repositories…';
- notice.replaceChildren();const lines=s.notices||[];
- if(lines.length){notice.hidden=false;for(const l of lines)notice.append(el('p','',l));}else notice.hidden=true;
+ savedCount.hidden=!s.saved;savedCount.textContent=String(s.saved);
+ const langs=[...new Set(['',...s.languages,language,...Object.keys(langColors)])];
+ selectLang.replaceChildren();
+ for(const lang of langs)setOption(selectLang,lang,lang||'All languages');
+ selectLang.value=language;
+ profile.textContent=(s.username?'@'+s.username:'Guest')+' · '+number(s.stars)+' stars · '+number(s.own)+' projects';
+ if(s.topics.length)profile.textContent+=' · '+s.topics.slice(0,4).join(', ');
+ notice.replaceChildren(...s.notices.map(l=>el('p','',l)));
+ notice.hidden=!s.notices.length;
 }
 function buildSettings(){
- settingsDialog=el('div','settings-backdrop');settingsDialog.hidden=true;
- const form=el('form','settings-drawer');form.setAttribute('aria-label','Personalization settings');form.setAttribute('role','dialog');
- const top=append(el('div','settings-top'),el('h2','','Settings'),labelButton(btn('icon-btn','','close',()=>toggleSettings(false)),'Close settings'));
- const desc=el('p','muted','Choose what shapes your feed. RepoCurrent stores your preferences and feedback on this device.');
+ settingsDialog=el('div','settings');settingsDialog.hidden=true;
+ const form=el('form','settings-drawer');form.setAttribute('aria-label','Personalization settings');
+ const top=append(el('div','settings-top'),el('h2','','Feed settings'),labelButton(btn('icon-btn','','close',()=>toggleSettings(false)),'Close settings'));
+ const desc=el('p','muted','RepoCurrent stores your settings and feedback on this device.');
  profileInput=el('input','field');profileInput.placeholder='octocat';profileInput.autocomplete='off';profileInput.maxLength=39;profileInput.setAttribute('aria-label','GitHub username');
  topicInput=el('input','field');topicInput.placeholder='rust, machine-learning, cli';topicInput.maxLength=240;topicInput.setAttribute('aria-label','Topics');
  const field=(title,input,help)=>append(el('label','field-wrap'),el('strong','',title),input,el('small','',help));
@@ -103,70 +116,233 @@ function buildSettings(){
  const c=toggle('Collaborative filtering','Include repositories starred by people who share your interests.'),v=toggle('Repository visits','Use visits to public GitHub repositories to personalize your feed.');collabCheck=c.input;visitCheck=v.input;
  const err=el('p','error');err.hidden=true;
  const save=btn('primary full','Save and refresh','refresh');save.type='submit';
- form.append(top,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),c.wrap,v.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
+ form.append(top,profile,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),c.wrap,v.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
  form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;err.hidden=true;
    try{stats=await call('settings',{settings:{username:profileInput.value.trim(),topics:topicInput.value,collaborative:collabCheck.checked,visits:visitCheck.checked}});renderStats();toggleSettings(false);reload();}catch(e){err.textContent=e.message;err.hidden=false;}finally{save.disabled=false;}
  });
- settingsDialog.addEventListener('click',e=>{if(e.target===settingsDialog)toggleSettings(false);});settingsDialog.append(form);panel.append(settingsDialog);
+ settingsDialog.id='feed-settings';settingsDialog.append(form);panel.append(settingsDialog);
 }
+
 function toggleSettings(value){
- settingsOpen=value;settingsDialog.hidden=!value;
- if(value){const s=stats?.settings||{};profileInput.value=s.username||'';topicInput.value=(s.topics||[]).join(', ');collabCheck.checked=s.collaborative!==false;visitCheck.checked=!!s.visits;profileInput.focus();}else{panel.focus();if(!busy&&hasMore&&scrollBox.scrollHeight-scrollBox.scrollTop-scrollBox.clientHeight<420)loadMore();}
+ settingsOpen=value;
+ settingsDialog.hidden=!value;
+ settingsBtn.setAttribute('aria-expanded',String(value));
+ if(value){
+   const s=stats?.settings||{};
+   profileInput.value=s.username||'';
+   topicInput.value=(s.topics||[]).join(', ');
+   collabCheck.checked=s.collaborative!==false;
+   visitCheck.checked=!!s.visits;
+   profileInput.focus();
+ }else settingsBtn.focus({preventScroll:true});
 }
-function setMode(m){if(m===mode)return;mode=m;side.classList.remove('mobile-open');reload();}
+function renderView(){
+ for(const [name,b] of Object.entries(tabs)){
+   b.setAttribute('aria-pressed',String(name===view));
+ }
+ section.hidden=view==='dashboard';
+ selectMode.hidden=view==='saved';
+ if(nativeFeed){
+   nativeFeed.hidden=wasHidden||view!=='dashboard';
+   nativeFeed.toggleAttribute('data-repocurrent-hidden',view!=='dashboard');
+ }
+ context.textContent=view==='saved'?'Bookmarked on this device':mode==='new'?'Created in the past year':mode==='small'?'Projects with 5 to 1,000 stars':'';
+ context.hidden=!context.textContent;
+}
+function switchView(next){
+ if(next===view)return;
+ if(settingsOpen)toggleSettings(false);
+ view=next;
+ toast.hidden=true;
+ renderView();
+ if(view==='dashboard'){
+   epoch++;hasMore=false;observer.disconnect();
+   return;
+ }
+ reload();
+}
 function card(item){
  const r=item.repo,id=r.full_name.toLowerCase(),f=item.feedback||{};
  const article=el('article','repo-card');article.dataset.repo=id;
- const initials=r.owner.slice(0,2).toUpperCase(),owner=append(el('div','repo-owner'),el('span','repo-avatar',initials),el('span','',r.owner));
  const url='https://github.com/'+r.full_name.split('/').map(encodeURIComponent).join('/');
- const go=el('a','open-link');go.href=url;go.target='_blank';go.rel='noopener noreferrer';go.setAttribute('aria-label','Open '+r.full_name+' on GitHub');go.append(icon('arrow',21));
- const top=append(el('div','repo-top'),owner,go);
- const title=el('a','repo-title',r.full_name.split('/')[1]);title.href=url;title.target='_blank';title.rel='noopener noreferrer';
- const opened=()=>call('feedback',{repo:r,action:'opened',value:true}).catch(()=>{});
- title.addEventListener('click',opened);go.addEventListener('click',opened);
- const desc=el('p','repo-desc',r.description||'No description provided.');
- const chips=el('div','chips repo-topics');for(const t of r.topics.slice(0,5))chips.append(el('span','repo-chip',t));
+ const title=el('a','repo-title');
+ title.href=url;title.target='_blank';title.rel='noopener noreferrer';
+ title.append(el('span','owner',r.owner),document.createTextNode(' / '),el('strong','',r.full_name.split('/')[1]));
+ title.addEventListener('click',()=>call('feedback',{repo:r,action:'opened',value:true}).catch(()=>{}));
+ const head=append(el('div','repo-head'),icon('repo',17),title);
+ const desc=el('p','description',r.description||'No description provided.');
+ const topics=el('div','topics');
+ for(const t of r.topics.slice(0,5)){
+   const a=el('a','topic',t);a.href='https://github.com/topics/'+encodeURIComponent(t);
+   a.target='_blank';a.rel='noopener noreferrer';topics.append(a);
+ }
  const metrics=el('div','metrics');
- if(r.language){const dot=el('span','language-dot');dot.style.background=langColors[r.language]||'#a9b5b2';metrics.append(append(el('span','metric'),dot,el('span','',r.language)));}
- metrics.append(append(el('span','metric'),icon('star',15),el('span','',number(r.stargazers_count))),append(el('span','metric'),icon('fork',15),el('span','',number(r.forks_count))),append(el('span','metric metric-update'),icon('clock',15),el('span','',since(r.pushed_at||r.updated_at))));
- const reasons=append(el('div','reasons'),icon('spark',16),el('span','',(item.reasons||[]).join(' · ')));
- const actions=el('div','card-actions');
- const react=(action,text,ic)=>{
-   const b=btn('react-btn',text,ic);const sync=()=>{b.classList.toggle('selected',!!f[action]);b.setAttribute('aria-pressed',String(!!f[action]));};sync();
-   b.addEventListener('click',async()=>{b.disabled=true;const next=!f[action];try{const result=await call('feedback',{repo:r,action,value:next});Object.assign(f,result.feedback);stats=result.stats;renderStats();sync();
-      if(action==='hidden'&&next){const nextSibling=article.nextSibling,cardEpoch=epoch;article.remove();showToast('Repository hidden.',async()=>{try{const undo=await call('feedback',{repo:r,action:'hidden',value:false});Object.assign(f,undo.feedback);stats=undo.stats;renderStats();sync();if(cardEpoch===epoch&&article.dataset.repo&&feed.isConnected){if(nextSibling?.parentNode===feed)feed.insertBefore(article,nextSibling);else feed.append(article);}toast.hidden=true;}catch(e){showToast(e.message);}});}
-      else if(action==='saved'&&!next&&mode==='saved'){article.remove();showToast('Removed from Saved.');}
-      else showToast(action==='liked'?(next?'You’ll see more projects like this.':'Interest removed.'):next?'Added to Saved.':'Removed from Saved.');
-    }catch(e){showToast(e.message);}finally{b.disabled=false;}});
-   return b;
- };
- actions.append(react('liked','Interested','like'),react('saved','Save','bookmark'),react('hidden','Hide','hide'));
- article.append(top,title,desc);if(chips.childNodes.length)article.append(chips);article.append(metrics,reasons,actions);return article;
+ if(r.language){
+   const dot=el('span','language-dot');dot.style.background=langColors[r.language]||'var(--muted)';
+   metrics.append(append(el('span','metric'),dot,r.language));
+ }
+ for(const [ic,n,t] of [['star',r.stargazers_count,'stars'],['fork',r.forks_count,'forks']]){
+   const metric=append(el('span','metric'),icon(ic,15),number(n));
+   metric.title=n+' '+t;metric.setAttribute('aria-label',metric.title);metrics.append(metric);
+ }
+ const updated=r.pushed_at||r.updated_at;
+ if(updated)metrics.append(el('span','metric','Updated '+since(updated)));
+ const foot=el('div','foot'), actions=el('div','actions');
+ const why=append(el('span','why'),icon('spark',14),el('span','',item.reasons?.[0]||'Recommended for you'));
+ why.title=(item.reasons||[]).join(' · ');
+ function reaction(action,text,ic){
+   const button=btn('reaction '+action,'',ic);
+   const label=el('span');button.append(label);
+   const sync=()=>{
+     button.setAttribute('aria-pressed',String(!!f[action]));
+     label.textContent=f[action]&&action==='saved'?'Saved':text;
+     button.title=action==='saved'?(f.saved?'Remove local bookmark':'Save on this device'):action==='liked'?'Show more projects like this':'Hide this repository';
+   };
+   sync();
+   button.addEventListener('click',async()=>{
+     const before=epoch, value=!f[action];
+     button.disabled=true;
+     try{
+       const result=await call('feedback',{repo:r,action,value});
+       if(before!==epoch)return;
+       Object.assign(f,result.feedback);stats=result.stats;renderStats();sync();
+       if((action==='hidden'&&value)||(action==='saved'&&!value&&view==='saved')){
+         const position=Array.from(feed.children).indexOf(article);article.remove();
+         if(!feed.children.length)hasMore?loadMore():finish();
+         showToast(action==='hidden'?'Repository hidden.':'Removed from Saved.',async()=>{
+           if(before!==epoch)return;
+           try{
+             const undo=await call('feedback',{repo:r,action,value:!value});
+             if(before!==epoch)return;
+             Object.assign(f,undo.feedback);stats=undo.stats;renderStats();sync();
+             feed.insertBefore(article,feed.children[position]||null);
+             if(!inflight)finish();
+             toast.hidden=true;
+           }catch(e){showToast(e.message);}
+         });
+       }else if(action==='saved')showToast(value?'Saved on this device.':'Removed from Saved.');
+       else showToast(value?'You’ll see more projects like this.':'Interest removed.');
+     }catch(e){showToast(e.message);}finally{button.disabled=false;}
+   });
+   return button;
+ }
+ head.append(reaction('saved','Save','bookmark'));
+ actions.append(reaction('liked','Interested','like'),reaction('hidden','Hide','hide'));
+ foot.append(why,actions);
+ article.append(head,desc);if(topics.childNodes.length)article.append(topics);
+ article.append(metrics,foot);return article;
 }
-function loading(){status.replaceChildren(append(el('div','loader'),el('span','spinner'),el('span','','Finding repositories…')));}
-function finish(result){status.replaceChildren();if(!feed.children.length){status.append(append(el('div','empty'),icon('compass',35),el('h3','',mode==='saved'?'No saved repositories yet':'No matching repositories'),el('p','',mode==='saved'?'Select Save on a repository in the feed to see it here.':'Try a different language or update your topics.')));}
- if(hasMore){status.append(btn('secondary load-more','Load more','refresh',()=>loadMore()));}
- else if(result?.retry){status.append(btn('secondary load-more','Try again','refresh',()=>{hasMore=true;loadMore();}));}
- else if(feed.children.length){status.append(el('p','end-note','You’ve reached the end of the available results.'),btn('secondary','Refresh feed','refresh',()=>reload()));}
+function loading(){
+ status.replaceChildren(append(el('span','loading'),el('span','spinner'),'Finding repositories…'));
 }
-async function loadMore(force=false){
- if(!open||busy||!hasMore||settingsOpen)return;busy=true;const e=epoch;loading();
- try{const result=await call('batch',{mode,language,exclude:[...seen],force});if(e!==epoch)return;
-   stats=result.stats;renderStats();for(const item of result.items){const id=item.repo.full_name.toLowerCase();if(seen.has(id))continue;seen.add(id);feed.append(card(item));}
-   hasMore=!!result.hasMore;finish(result);
- }catch(err){if(e!==epoch)return;hasMore=false;notice.hidden=false;notice.replaceChildren(el('p','',err.message));finish({retry:true});}
- finally{busy=false;if(e!==epoch&&open){const forced=pendingForce;pendingReload=false;pendingForce=false;loadMore(forced);}else if(open&&hasMore&&!settingsOpen&&scrollBox.scrollHeight<=scrollBox.clientHeight+150){setTimeout(()=>loadMore(),120);}}
+function finish(result){
+ status.replaceChildren();
+ if(!feed.children.length&&!result?.retry){
+   const saved=view==='saved';
+   status.append(append(el('div','empty'),el('h3','',saved?'No saved repositories yet':'No matching repositories'),
+     el('p','',saved?'Select Save on a repository to see it here.':'Try another language or update your topics.')));
+ }
+ if(hasMore)status.append(btn('load-more','Load more',null,()=>loadMore()));
+ else if(result?.retry)status.append(btn('load-more','Try again','refresh',()=>{hasMore=true;loadMore();}));
+ else if(feed.children.length)status.append(el('span','end','You’ve reached the end of this feed.'));
 }
-function reload(force=false){epoch++;seen=new Set();hasMore=true;feed.replaceChildren();scrollBox.scrollTop=0;renderHero();loading();if(!busy)loadMore(force);else {pendingReload=true;pendingForce=pendingForce||force;}}
-async function openFeed(){
- if(open)return;open=true;lastFocus=document.activeElement;prevOverflow=document.documentElement.style.overflow;document.documentElement.style.overflow='hidden';launcher.hidden=true;
- if(!panel){createUI();renderHero();}panel.hidden=false;panel.focus();
- try{stats=await call('init',{detected:detected()});if(!open)return;renderStats();reload();}catch(e){notice.hidden=false;notice.replaceChildren(el('p','',e.message));}
+async function loadMore(){
+ if(!active()||!hasMore||inflight||!initialized)return;
+ const id=epoch,force=pendingForce;
+ pendingForce=false;inflight=true;loading();
+ try{
+   const result=await call('batch',{mode:view==='saved'?'saved':mode,language,exclude:[...seen],force});
+   if(id!==epoch||!active())return;
+   stats=result.stats;renderStats();
+   let added=0;
+   for(const item of result.items){
+     const key=item.repo.full_name.toLowerCase();
+     if(!seen.has(key)){seen.add(key);feed.append(card(item));added++;}
+   }
+   hasMore=!!result.hasMore&&added>0;
+   finish(result);
+ }catch(e){
+   if(id!==epoch)return;
+   hasMore=false;notice.hidden=false;notice.textContent=e.message;finish({retry:true});
+ }finally{
+   inflight=false;
+   if(id!==epoch)loadMore();
+   else if(active()&&hasMore&&sentinel.getBoundingClientRect().top<window.innerHeight+220)requestAnimationFrame(()=>loadMore());
+ }
 }
-function closeFeed(){if(!open)return;open=false;epoch++;settingsOpen=false;settingsDialog.hidden=true;panel.hidden=true;launcher.hidden=false;document.documentElement.style.overflow=prevOverflow;lastFocus?.focus?.();launcher.focus();}
-chrome.runtime.onMessage.addListener(msg=>{if(msg?.type==='openFeed')openFeed();});
-if(new URL(location.href).searchParams.has('repocurrent')){const u=new URL(location.href);u.searchParams.delete('repocurrent');history.replaceState(null,'',u.toString());openFeed();}
-let lastPath='';
-function checkVisit(){if(location.pathname===lastPath)return;lastPath=location.pathname;const parts=lastPath.split('/').filter(Boolean);if(parts.length===2&&/^[\w.-]+$/.test(parts[0])&&/^[\w.-]+$/.test(parts[1])&&document.querySelector('meta[name="octolytics-dimension-repository_nwo"]'))call('visit',{repo:parts.join('/')}).catch(()=>{});}
-checkVisit();document.addEventListener('turbo:load',checkVisit);setInterval(checkVisit,1800);
+function reload(force=false){
+ epoch++;hasMore=true;pendingForce=force;seen.clear();
+ feed.replaceChildren();toast.hidden=true;notice.hidden=true;
+ renderView();loading();observer.disconnect();observer.observe(sentinel);loadMore();
+}
+function homeTarget(){
+ if(location.hostname!=='github.com'||!/^\/(dashboard\/?)?$/.test(location.pathname))return null;
+ const main=document.querySelector('main');
+ if(!main||(!detected()&&!document.body?.classList.contains('logged-in')))return null;
+ // Only replace the dashboard's central content. Leave global navigation and sidebars alone.
+ return main.querySelector('#dashboard > .news')||main.querySelector('#dashboard .news')
+   ||main.querySelector('[data-testid="dashboard-feed"],feed-container,#dashboard-feed,.js-news-feed')
+   ||main.querySelector('#dashboard');
+}
+function detach(){
+ epoch++;generation++;observer.disconnect();hasMore=false;initialized=false;
+ if(nativeFeed){nativeFeed.hidden=wasHidden;nativeFeed.removeAttribute('data-repocurrent-hidden');}
+ nativeFeed=null;
+ root.remove();toast.hidden=true;feed.replaceChildren();seen.clear();
+}
+async function attach(target){
+ if(nativeFeed===target&&root.isConnected)return;
+ if(nativeFeed)detach();
+ nativeFeed=target;wasHidden=target.hidden;
+ mode='for-you';selectMode.value=mode;language='';selectLang.value='';pendingForce=false;
+ target.before(root);
+ view='for-you';settingsDialog.hidden=true;settingsOpen=false;
+ settingsBtn.setAttribute('aria-expanded','false');
+ renderView();loading();
+ const session=++generation;
+ try{
+   const init=await call('init',{detected:detected()});
+   if(generation!==session||nativeFeed!==target||!root.isConnected)return;
+   initialized=true;stats=init;renderStats();
+   if(view!=='dashboard')reload(pendingForce);
+ }catch(e){
+   if(generation!==session||nativeFeed!==target||!root.isConnected)return;
+   notice.hidden=false;notice.textContent=e.message;
+   status.replaceChildren(btn('load-more','Retry','refresh',()=>{detach();synchronize();}));
+ }
+}
+let lastVisit='',scheduled=false,caching=false;
+function synchronize(){
+ if(caching)return;
+ if(!chrome.runtime?.id){detach();monitor.disconnect();return;}
+ const target=homeTarget();
+ if(target){
+   if(target!==nativeFeed||!root.isConnected)attach(target);
+ }else if(nativeFeed)detach();
+ const repo=document.querySelector('meta[name="octolytics-dimension-repository_nwo"]')?.content;
+ const publicRepo=document.querySelector('meta[name="octolytics-dimension-repository_public"]')?.content==='true';
+ if(!target&&repo&&publicRepo&&location.pathname.toLowerCase()==='/'+repo.toLowerCase()&&lastVisit!==repo){
+   lastVisit=repo;call('visit',{repo}).catch(()=>{});
+ }else if(target)lastVisit='';
+}
+function schedule(){
+ if(scheduled)return;
+ scheduled=true;requestAnimationFrame(()=>{scheduled=false;synchronize();});
+}
+const monitor=new MutationObserver(schedule);
+monitor.observe(document.documentElement,{childList:true,subtree:true});
+function resume(){caching=false;schedule();}
+for(const event of ['turbo:load','turbo:render','pjax:end'])document.addEventListener(event,resume);
+document.addEventListener('turbo:before-cache',()=>{caching=true;detach();});
+window.addEventListener('pageshow',resume);
+window.addEventListener('popstate',resume);
+chrome.runtime.onMessage.addListener((msg,sender,answer)=>{
+ if(msg?.type!=='openFeed')return;
+ synchronize();
+ if(nativeFeed){
+   switchView('for-you');root.scrollIntoView({block:'start'});tabs['for-you'].focus({preventScroll:true});
+ }
+ answer({mounted:!!nativeFeed});
+});
+synchronize();
 })();

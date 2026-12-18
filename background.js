@@ -179,8 +179,14 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   queue=queue.then(async()=>{try{const result=await handle(message,sender);await persist();sendResponse({ok:true,result});}catch(e){try{if(data)await persist();}catch{}sendResponse({ok:false,error:errorMessage(e)});}});
   return true;
 });
-chrome.action.onClicked.addListener(tab=>{
-  if(tab.url?.startsWith('https://github.com/'))chrome.tabs.sendMessage(tab.id,{type:'openFeed'}).catch(()=>chrome.tabs.update(tab.id,{url:'https://github.com/?repocurrent=1'}));
-  else chrome.tabs.create({url:'https://github.com/?repocurrent=1'});
+chrome.action.onClicked.addListener(async tab=>{
+  const home='https://github.com/';
+  if(tab.url && /^https:\/\/github\.com\/(dashboard\/?)?([?#].*)?$/.test(tab.url)){
+    try{
+      const answer=await chrome.tabs.sendMessage(tab.id,{type:'openFeed'});
+      if(answer?.mounted)return;
+    }catch{}
+    await chrome.tabs.reload(tab.id);
+  }else await chrome.tabs.create({url:home});
 });
 chrome.runtime.onInstalled.addListener(()=>{chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'}).catch(()=>{});});

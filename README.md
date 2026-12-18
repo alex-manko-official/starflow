@@ -1,22 +1,28 @@
 # RepoCurrent
 
-RepoCurrent adds a personalized repository feed to GitHub in Chrome. It uses your public stars, your own projects and your feedback to suggest repositories and explain why they appear. Recommendations run on your device. You can start without an API token or a separate server.
+RepoCurrent adds a personalized repository feed to the center of your GitHub homepage in Chrome. It uses your public stars, your own projects and your feedback to suggest repositories and explain why they appear. Recommendations run on your device. You can start without an API token or a separate server.
 
 [Download the latest release](https://github.com/alex-manko-official/repo-current/releases/latest) · [Report an issue](https://github.com/alex-manko-official/repo-current/issues)
 
 ## Install in Chrome
 
-1. Download **RepoCurrent-1.0.1.zip** from the [release assets](https://github.com/alex-manko-official/repo-current/releases/tag/v1.0.1) and extract it to a permanent folder.
+1. Download **RepoCurrent-1.1.0.zip** from the [release assets](https://github.com/alex-manko-official/repo-current/releases/tag/v1.1.0) and extract it to a permanent folder.
 2. Open `chrome://extensions` in Chrome 120 or later and turn on **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
-4. Open [GitHub](https://github.com/) or reload your existing tab. Click **Feed** in the lower-right corner, or use the RepoCurrent toolbar icon.
-5. Open **Edit profile**. Check your username and add up to 12 topics, such as `rust, cli, machine-learning`.
+4. Sign in to [GitHub](https://github.com/) and refresh your homepage. **For you** appears in the center of the page, alongside **Dashboard** and **Saved**.
+5. Click the gear icon next to the language filter to open **Feed settings**. Check your username and add up to 12 topics, such as `rust, cli, machine-learning`.
 
 Keep the extracted folder in place. To upgrade an existing unpacked installation, replace the extension files in the same folder, click **Reload** on the RepoCurrent card in `chrome://extensions`, then refresh GitHub.
 
 You can also load the root of a local checkout directly. No build step is required.
 
-## Explore the feed
+## Explore the homepage
+
+Use **For you** to browse recommendations. Choose **Dashboard** to reveal GitHub’s original widgets, including Copilot, pull requests and issues, without leaving the page. The header, sidebars and page scrollbar stay in place. The extension follows the current GitHub theme.
+
+**Saved** shows bookmarks from this device. The toolbar icon opens GitHub Home from other pages, leaving your current tab intact. Repository pages have no floating launcher or overlay.
+
+### Filters and views
 
 | View | What you will find |
 | --- | --- |
@@ -41,7 +47,7 @@ When you have no profile history, the feed starts with active, popular and recen
 
 ## Privacy and permissions
 
-- **GitHub access.** A content script on `github.com` displays the feed and reads your username when available. The toolbar action uses `activeTab` to open the feed.
+- **GitHub access.** A content script on `github.com` detects navigation and reads your username on the homepage. It displays the feed only on a recognized, signed-in personal dashboard. The toolbar action uses `activeTab` to open GitHub Home.
 - **Network requests.** The extension reads public repository data from `api.github.com`. GitHub receives the relevant usernames, repository names and search terms. RepoCurrent has no separate analytics service.
 - **Local storage.** Chrome stores your profile, feedback, saved projects and recommendation cache. Tracking visits to public repository pages is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
 - **Profile changes.** Changing the username clears local recommendations, feedback and saved projects for the previous profile.
@@ -49,7 +55,7 @@ When you have no profile history, the feed starts with active, popular and recen
 
 ## Troubleshooting
 
-**The Feed button is missing.** Confirm the extension is enabled, verify that you selected the directory containing `manifest.json`, then reload the GitHub tab.
+**The homepage looks unchanged.** Check that you are signed in to github.com and viewing your personal homepage. Confirm the extension is enabled and reload the tab after installation or an update. RepoCurrent leaves pages without a recognized dashboard container untouched. Changes to GitHub’s markup may require an extension update.
 
 **The first load takes time.** RepoCurrent requests your public profile data and searches several sources. It caches the results for later visits. If your profile has few public stars, add topics manually.
 
@@ -64,7 +70,7 @@ See GitHub’s documentation on [stars](https://docs.github.com/en/rest/activity
 | `manifest.json`, `icons/` | Chrome Manifest V3 configuration and toolbar icons |
 | `background.js` | GitHub API calls, caching, profile updates and feedback |
 | `recommender.js` | Content scoring, collaborative signals and diversity ranking |
-| `content.js`, `feed.css` | Feed interface in an isolated Shadow DOM |
+| `content.js`, `feed.css`, `home.css` | Inline feed, theme styles and native dashboard visibility |
 | `options.html`, `options.css`, `options.js` | Profile, token and data settings |
 | `tests/` | Ranking, service worker and browser tests |
 
@@ -74,10 +80,10 @@ Run the automated tests from the repository root with Node.js 20 or later.
 node --test tests/*.test.js
 ```
 
-The service worker tests use mock GitHub responses. The optional browser smoke test requires Playwright and a Chromium build that supports unpacked extensions. Set `CHROMIUM` to your browser executable if it differs from `/usr/bin/chromium`.
+Homepage tests exercise the content script with a small DOM fixture. Service worker tests use mock GitHub responses. The optional browser smoke test requires Playwright and a Chromium build that supports unpacked extensions. Set `CHROMIUM` to your browser executable if it differs from `/usr/bin/chromium`.
 
 ```sh
 node tests/browser-test.cjs
 ```
 
-The browser test loads a synthetic GitHub page and mocked API responses. To check a live installation, open the feed, scroll through several batches, save and hide a project, switch languages and verify the Saved view.
+The browser test loads a synthetic GitHub page and mocked API responses. To check a live installation, switch between For you and Dashboard, scroll through several batches, save and hide a project, switch languages, and verify Saved. Visit a repository and navigate back to check that the feed appears only once.

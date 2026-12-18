@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "RepoCurrent — GitHub discovery",
   "short_name": "RepoCurrent",
-  "version": "1.0.1",
-  "description": "Discover GitHub repositories in a personalized feed based on your stars, topics and feedback.",
+  "version": "1.1.0",
+  "description": "Explore personalized repository recommendations directly on your GitHub homepage. Ranked locally using your stars and feedback.",
   "permissions": [
     "storage",
     "activeTab"
@@ -15,7 +15,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Open RepoCurrent",
+    "default_title": "Show recommendations on GitHub Home",
     "default_icon": {
       "16": "icons/16.png",
       "32": "icons/32.png",
@@ -33,6 +33,7 @@
       "matches": [
         "https://github.com/*"
       ],
+      "css": ["home.css"],
       "js": [
         "content.js"
       ],
