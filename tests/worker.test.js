@@ -76,3 +76,33 @@ test('English upgrade refreshes cached labels and keeps feedback and profile set
  assert.equal(saved.result.items[0].repo.full_name,'example/bookmark');
  assert.equal(saved.result.items[0].reasons[0],'Saved to your collection');
 });
+
+test('fresh mixes use local history across restarts without making redundant requests',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});
+ const one=(await h.ask('batch',{mode:'for-you'})).result;
+ const requests=h.requests.length;
+ const two=(await h.ask('batch',{mode:'for-you',force:true})).result;
+ assert.equal(h.requests.length,requests);
+ assert.equal(one.items.length,12);assert.equal(two.items.length,12);
+ const first=new Set(one.items.map(x=>x.repo.full_name));
+ assert.ok(two.items.filter(x=>first.has(x.repo.full_name)).length<=1);
+ assert.equal(h.local.rcState.feedHistory.length,2);
+ const resumed=harness();resumed.local.rcState=structuredClone(h.local.rcState);
+ const third=(await resumed.ask('batch',{mode:'for-you'})).result;
+ assert.equal(third.items.length,12);assert.equal(resumed.local.rcState.feedHistory.length,3);
+ const second=new Set(two.items.map(x=>x.repo.full_name));
+ assert.ok(third.items.filter(x=>second.has(x.repo.full_name)).length<=1);
+ await resumed.ask('settings',{settings:{username:'new-user'}});
+ assert.deepEqual(resumed.local.rcState.feedHistory,[]);
+});
+test('recommendation history leaves bookmarks untouched and clears on reset',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});
+ const first=(await h.ask('batch')).result;
+ for(const item of first.items.slice(0,3))await h.ask('feedback',{repo:item.repo,action:'saved',value:true});
+ const before=structuredClone(h.local.rcState.feedHistory);
+ const a=(await h.ask('batch',{mode:'saved'})).result;
+ const b=(await h.ask('batch',{mode:'saved'})).result;
+ assert.equal(a.items.length,3);assert.deepEqual(a.items,b.items);
+ assert.deepEqual(h.local.rcState.feedHistory,before);
+ await h.ask('reset',{},true);assert.deepEqual(h.local.rcState.feedHistory,[]);
+});
