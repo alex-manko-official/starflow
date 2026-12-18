@@ -1,4 +1,4 @@
-![Starflow pixel star flying over an alpine lake at night](banner.png)
+![Starflow — a coral pixel star trailing five retro stripes on cream](banner.png)
 
 # Starflow
 
@@ -10,7 +10,7 @@ Starflow brings personalized recommendations to the center of [GitHub Home](http
 
 ![Starflow on GitHub Home. Preview delta, use More like this to find Zellij, then bookmark it and open Saved.](demo.gif)
 
-**[Watch the 16-second film with sound](Starflow.mp4)** · [Record a Chromium demo](CONTRIBUTING.md#exercise-the-unpacked-extension)
+**[Watch the 16-second Retro film with sound](Starflow.mp4)** · [Record a Chromium demo](CONTRIBUTING.md#exercise-the-unpacked-extension)
 
 *The animation uses sample GitHub data from a Starflow test session.*
 
