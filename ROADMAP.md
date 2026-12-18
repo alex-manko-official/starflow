@@ -2,6 +2,13 @@
 
 Starflow helps people find a useful project during a visit to GitHub Home. Success means that people find projects they want to explore, save or use.
 
+## 1.6.0 · Intelligence
+
+- Connect related topics and make exploration optional.
+- Separate passing interest from durable preferences.
+- Rank promising small projects and prepare the next page locally.
+- Support temporary Firefox installs alongside Chrome.
+
 ## 1.5.0 · Discovery
 
 - Show a personalized feed from local data while GitHub refreshes.
@@ -21,7 +28,7 @@ Starflow helps people find a useful project during a visit to GitHub Home. Succe
 ## Before public launch
 
 - Review Git history, release archives and permissions for private information.
-- Resolve blocking beta issues and publish installation and privacy information for the Chrome Web Store.
+- Resolve blocking beta issues and publish installation and privacy information for each browser. Evaluate Firefox signing first. Chrome Web Store submission is on hold.
 - Check link previews, the release package and the onboarding flow from a fresh profile.
 
 ## Later

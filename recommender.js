@@ -32,9 +32,13 @@ function vec(terms,idf){const out=new Map();let norm=0;for(const [k,v] of terms)
 function dot(a,b){let s=0;for(const [k,v] of a)s+=v*(b.get(k)||0);return clamp(s,-1,1);}
 function top(map,n=8){return [...map.entries()].filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,n);}
 function feedbackWeight(rec,now=Date.now()){
-  const decay=Math.exp(-Math.max(0,(now-(rec.time||now))/DAY)/150);
-  if(rec.hidden)return -5*decay;
-  return decay*((rec.liked?3.5:0)+(rec.saved?2.3:0)+(rec.opened?0.65:0)+(rec.visited?0.35:0));
+  // Opening a bookmark should not renew its explicit preference indefinitely.
+  const days=t=>Math.max(0,now-(t||rec.time||now))/DAY;
+  if(rec.hidden)return -5*Math.exp(-days(rec.preferenceTime)/150);
+  const stable=(rec.liked?3.5:0)+(rec.saved?2.3:0);
+  const recent=(rec.opened?.65:0)+(rec.visited?.35:0);
+  const elapsed=days(rec.activityTime);
+  return stable*Math.exp(-days(rec.preferenceTime)/180)+(elapsed<30?recent*Math.exp(-elapsed/7):0);
 }
 function profile(seeds,own,feedback={},topics=[],now=Date.now()){
   const docs=[],langs=new Map(),tags=new Map(),excluded=new Set();
@@ -115,6 +119,45 @@ function momentum(c,now){
   if(!(pace>0))return null;
   return {strength:clamp(Math.log1p(pace)/Math.log(101)),measured};
 }
+// A one-hop graph. Count distinct projects and require two independent owners
+// before treating a previously unseen topic as a neighbor of a known one.
+function interestGraph(p,candidates){
+  const anchors=new Set(p.topTopics),freq=new Map(),edges=new Map(),seen=new Set();
+  if(!anchors.size)return new Map();
+  for(const entry of candidates){
+    const r=entry.repo||entry,k=key(r);
+    if(!k||seen.has(k)||r.private||r.fork||r.archived||r.disabled||p.excluded.has(k))continue;
+    seen.add(k);
+    const topics=[...new Set(r.topics.slice(0,12))];
+    for(const t of topics)freq.set(t,(freq.get(t)||0)+1);
+    for(const a of topics){
+      if(!anchors.has(a))continue;
+      if(!edges.has(a))edges.set(a,new Map());
+      const links=edges.get(a);
+      for(const b of topics){
+        if(p.tags.has(b)||!/^[a-z0-9][a-z0-9-]{0,49}$/.test(b))continue;
+        if(!links.has(b))links.set(b,{count:0,owner:r.owner.toLowerCase(),multiple:false});
+        const link=links.get(b);link.count++;
+        if(link.owner!==r.owner.toLowerCase())link.multiple=true;
+      }
+    }
+  }
+  const neighbors=new Map(),peak=p.tags.get(p.topTopics[0])||1;
+  for(const [a,links] of edges)for(const [b,edge] of links){
+    if(!edge.multiple)continue;
+    const support=edge.count/Math.sqrt(freq.get(a)*freq.get(b));
+    const weight=support*Math.sqrt(p.tags.get(a)/peak)*edge.count/(edge.count+2);
+    if(weight>=.08&&weight>(neighbors.get(b)?.weight||0))neighbors.set(b,{via:a,topic:b,weight});
+  }
+  return neighbors;
+}
+function gemScore(c,now){
+  const r=c.repo,days=age(r.created_at,now),last=age(r.pushed_at||r.updated_at,now);
+  const trend=momentum(c,now);
+  const pace=trend?.strength??clamp(Math.log1p(r.stargazers_count/Math.max(days,7))/Math.log(21));
+  const evidence=clamp(Math.log1p(r.forks_count)/Math.log(31));
+  return clamp(.4*Math.exp(-last/45)+.3*pace+.16*evidence+.14*Math.exp(-days/180));
+}
 function recommend(candidates,p,options={}){
   const now=options.now??Date.now(),mode=options.mode||'for-you',limit=options.limit||16;
   const excludes=new Set((options.exclude||[]).map(x=>String(x).toLowerCase()));
@@ -132,19 +175,23 @@ function recommend(candidates,p,options={}){
     if(!unique.has(k))unique.set(k,{repo:r,co:clamp(Math.max(c.co||0,c.followed?.48:0)),followed:!!c.followed,trend,sources:c.sources||[]});
   }
   const pool=[...unique.values()];
+  const explore=mode==='for-you'&&!options.relatedTo&&options.exploration!==false&&limit>=6;
+  const graph=explore?interestGraph(p,pool):new Map();
   const df=new Map();let n=0;
-  for(const r of [...p.docs.map(x=>x.r),...pool.map(x=>x.repo)]){n++;for(const t of terms(r).keys())df.set(t,(df.get(t)||0)+1);}
+  const vectors=new Map();
+  function tokens(r){if(!vectors.has(r))vectors.set(r,terms(r));return vectors.get(r);}
+  for(const r of [...p.docs.map(x=>x.r),...pool.map(x=>x.repo)]){n++;for(const t of tokens(r).keys())df.set(t,(df.get(t)||0)+1);}
   const idf=new Map([...df].map(([t,d])=>[t,Math.log((1+n)/(1+d))+1]));
   const centroid=new Map();let weightSum=0;
   const positive=p.docs.filter(x=>x.w>0);const negative=p.docs.filter(x=>x.w<0);
-  for(const {r,w} of positive){weightSum+=w;for(const [t,v] of vec(terms(r),idf))centroid.set(t,(centroid.get(t)||0)+v*w);}
+  for(const {r,w} of positive){weightSum+=w;for(const [t,v] of vec(tokens(r),idf))centroid.set(t,(centroid.get(t)||0)+v*w);}
   let norm=Math.sqrt([...centroid.values()].reduce((s,v)=>s+v*v,0))||1;for(const [t,v] of centroid)centroid.set(t,v/norm);
-  const negatives=negative.slice(-80).map(x=>({v:vec(terms(x.r),idf),w:Math.abs(x.w)}));
+  const negatives=negative.slice(-80).map(x=>({v:vec(tokens(x.r),idf),w:Math.abs(x.w)}));
   const tagMax=Math.max(1,...p.tags.values()),langMax=Math.max(1,...p.langs.values());
   // Keep the long-term fit gate independent of this short-term adjustment.
   // Reusing a language alone doesn't imply interest in the same problem.
   function content(r){
-    const t=terms(r);
+    const t=new Map(tokens(r));
     if(r.language)t.delete('lang:'+r.language.toLowerCase());
     return vec(t,idf);
   }
@@ -167,7 +214,7 @@ function recommend(candidates,p,options={}){
   }
   const anchor=options.relatedTo?content(options.relatedTo):null;
   const evaluated=pool.map(c=>{
-    const r=c.repo,v=vec(terms(r),idf);
+    const r=c.repo,v=vec(tokens(r),idf);
     const body=session.length||reading.length||anchor?content(r):null;
     const related=anchor?dot(body,anchor):0;
     const direct=clamp(session.reduce((sum,x)=>sum+x.w*dot(body,x.v),0),-1,1);
@@ -177,6 +224,7 @@ function recommend(candidates,p,options={}){
     const matched=r.topics.filter(t=>(p.tags.get(t)||0)>0).sort((a,b)=>p.tags.get(b)-p.tags.get(a));
     const topical=clamp(matched.slice(0,3).reduce((s,t)=>s+(p.tags.get(t)||0)/tagMax,0)/1.7);
     const language=clamp((p.langs.get(r.language)||0)/langMax);
+    const neighbor=explore&&!matched.length?r.topics.map(t=>graph.get(t)).filter(Boolean).sort((a,b)=>b.weight-a.weight)[0]:null;
     const relevance=clamp(.62*semantic+.23*topical+.15*language);
     const active=Math.exp(-age(r.pushed_at||r.updated_at,now)/180);
     const popularity=clamp(Math.log1p(r.stargazers_count)/Math.log(20001));
@@ -191,8 +239,12 @@ function recommend(candidates,p,options={}){
     if(c.trend)score=.64*score+.36*c.trend.strength;
     if(!weightSum&&c.followed)score+=.10;
     if(mode==='new')score=.70*score+.30*freshness;
-    if(mode==='small')score=.86*score+.14*(1-popularity);
+    const gem=mode==='small'?gemScore(c,now):0;
+    if(mode==='small')score=.70*score+.30*gem;
+    const adjacent=neighbor&&penalty<.18&&direct>=0&&active>.60?neighbor:null;
+    if(adjacent)score+=.1*adjacent.weight;
     let reasons=[];
+    if(gem>.52)reasons.push('Active small project · strong early signals');
     if(c.trend)reasons.push(c.trend.measured?'Recent star growth':'Star pace since launch');
     if(c.followed)reasons.push('Starred by someone you follow');
     if(direct>.28)reasons.push('Based on your recent picks');
@@ -204,7 +256,7 @@ function recommend(candidates,p,options={}){
     if(active>.75)reasons.push('Active development');
     if(freshness>.55)reasons.push('Recently created');
     if(!reasons.length)reasons.push(weightSum?'Explore a new interest':'Popular project');
-    return {...c,v,score,baseScore:score,boost,fit,components:{intent,attention,related,relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
+    return {...c,v,adjacent,score,baseScore:score,boost,fit,components:{gem,intent,attention,related,relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
   });
   const shown=selectionMemory(history,now);
   const previous=history.find(h=>h.first&&h.mode===mode&&h.language===(options.language||''));
@@ -217,16 +269,21 @@ function recommend(candidates,p,options={}){
     const x=c.components;
     return options.language||x.topical>0||x.language>0||x.semantic>=.14||x.collaborative>=.08;
   }):evaluated;
-  const available=scored.length;
+  // Keep the main ranking gate intact. Only the fifth and eleventh slots
+  // may use a graph link in place of a direct profile match.
+  const slots=[4,10].filter(i=>explore&&i<limit);
+  const extras=evaluated.filter(c=>c.adjacent&&!shown.has(key(c.repo)));
+  const regular=new Set(scored);
+  const available=scored.length+Math.min(slots.length,extras.filter(x=>!regular.has(x)).length);
   const highest=scored.reduce((best,c)=>Math.max(best,c.fit),0);
   const freshMatches=scored.filter(c=>!shown.has(key(c.repo))&&c.fit>=highest-.12).length;
   const selected=[],owners=new Map();
   const recent=new Set((options.exclude||[]).slice(-8).map(String));
   const context=candidates.filter(c=>recent.has(key(c.repo||c))).map(c=>c.repo||c).slice(-8);
-  const contextVec=context.map(r=>vec(terms(r),idf));
+  const contextVec=context.map(r=>vec(tokens(r),idf));
   for(const r of context){const owner=r.owner.toLowerCase();owners.set(owner,(owners.get(owner)||0)+.35);}
-  for(const c of scored)c.maxSim=contextVec.reduce((m,v)=>Math.max(m,Math.max(0,dot(c.v,v))*.6),0);
-  let exposure=0;
+  for(const c of evaluated)c.maxSim=contextVec.reduce((m,v)=>Math.max(m,Math.max(0,dot(c.v,v))*.6),0);
+  let exposure=0;const discoveries=new Set();
   while(scored.length&&selected.length<limit){
     if(session.length||reading.length){
       const scale=1/(1+exposure*.8);
@@ -241,13 +298,26 @@ function recommend(candidates,p,options={}){
       const varied=scored.filter(x=>x.repo.language&&!usedLanguages.has(x.repo.language)&&x.score>=best-.12);
       if(varied.length)choices=varied;
     }
+    let discover=false;
+    if(slots.includes(selected.length)){
+      const novel=extras.filter(c=>!discoveries.has(c.adjacent.topic)&&!owners.has(c.repo.owner.toLowerCase()));
+      if(novel.length){choices=novel;discover=true;}
+    }
     const c=pick(choices,owners,shown,priorPage,!selected.length&&!excludes.size?previousLead:null,random);
-    scored.splice(scored.indexOf(c),1);
+    const index=scored.indexOf(c);
+    if(index>=0)scored.splice(index,1);
+    const extra=extras.indexOf(c);
+    if(extra>=0)extras.splice(extra,1);
+    if(discover){
+      discoveries.add(c.adjacent.topic);
+      c.reasons=['Explore '+c.adjacent.topic+' via '+c.adjacent.via,...c.reasons].slice(0,3);
+    }
     const owner=c.repo.owner.toLowerCase();
     owners.set(owner,(owners.get(owner)||0)+1);
     for(const other of scored)other.maxSim=Math.max(other.maxSim,Math.max(0,dot(other.v,c.v)));
     exposure+=Math.max(0,c.components.intent);
-    const {v,maxSim,fit,baseScore,boost,...item}=c;
+    const {v,maxSim,fit,baseScore,boost,adjacent,...item}=c;
+    if(discover)item.discovery=adjacent;
     selected.push(item);
   }
   return {rows:selected,available,freshMatches};
@@ -262,6 +332,6 @@ function merge(pool,incoming,source,co=0){
   }
   return pool;
 }
-root.RepoEngine={normalize,terms,profile,rank,recommend,recentHistory,merge,key,age,clamp,feedbackWeight,top};
+root.RepoEngine={normalize,terms,profile,rank,recommend,recentHistory,merge,key,age,clamp,feedbackWeight,top,interestGraph};
 if(typeof module!=='undefined')module.exports=root.RepoEngine;
 })(typeof globalThis!=='undefined'?globalThis:this);

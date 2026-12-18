@@ -4,7 +4,7 @@ A useful first contribution is a small example of something the feed gets wrong.
 
 ## Start with a report
 
-- Search [existing issues](https://github.com/alex-manko-official/starflow/issues) first. For a bug, include the extension and Chrome versions, operating system, steps, expected behavior and actual result.
+- Search [existing issues](https://github.com/alex-manko-official/starflow/issues) first. For a bug, include the extension and browser versions, operating system, steps, expected behavior and actual result.
 - For a ranking issue, describe the topics and filters and give a few **public** example projects. Replace personal activity with synthetic data.
 - For design changes, include a light and dark screenshot when useful. Crop out names, private projects, notifications and tokens.
 - For a possible vulnerability or unintended disclosure, use the [security policy](SECURITY.md) before sharing any details.
@@ -53,3 +53,16 @@ Run `node tests/history-audit.cjs` in a full clone with the relevant refs fetche
 Review warnings privately. Never post raw scanner output containing secrets. A clean scan cannot rule out every kind of personal data. Inspect media and release artifacts separately before publication.
 
 Contributions are covered by the [MIT License](LICENSE).
+
+## Build and test both browsers
+
+Run `python3 package.py ../dist` with Python 3.10+ to build both archives from the runtime allowlist. Firefox uses an MV3 background page that loads the engine first. To test it, follow [Install in Firefox](README.md#install-in-firefox).
+
+With Firefox and geckodriver on PATH, `python3 -B tests/firefox.py` temporarily installs the actual Firefox archive in a clean headless profile. Add `STARFLOW_LIVE=1` to check signed-out GitHub Home, then render sample dashboard markup in that disposable browser and check the worker and Dashboard switch. The live test may make public GitHub API calls. It needs no credentials. The Chromium suite runs this additional check on CI pushes and uses a mocked feed for deterministic interaction tests.
+
+For the version comparison, extract the previous engine and keep it outside the extension folder.
+
+```sh
+git show v1.5.0:recommender.js > ../v150.cjs
+node tests/benchmark.cjs ../v150.cjs
+```

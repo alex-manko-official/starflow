@@ -142,3 +142,44 @@ h2,h3,p{margin:0}
 .skip:hover{text-decoration:underline}
 .intro-actions .muted{margin-left:auto;font-size:12px}
 @container(max-width:480px){.intro-actions .muted{display:none}}
+
+.feed-status:has(.skeletons){padding:0;display:block}
+.skeletons{display:grid;gap:12px;width:100%;margin-top:4px}
+.skeleton{padding:18px 16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);text-align:left}
+.skeleton span{display:block;height:11px;border-radius:4px;background:var(--subtle)}
+.skeleton .headline{width:53%;height:17px;margin:2px 0 22px}
+.skeleton .summary{width:94%;margin-bottom:10px}
+.skeleton .detail{width:71%}
+.skeleton .meta{width:43%;height:14px;margin:26px 0 4px}
+.skeleton:nth-child(2) .headline{width:40%}
+.skeleton:nth-child(2) .detail{width:60%}
+.loading-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.repo-card[data-discovery] .why svg{color:var(--link)}
+.interest,.topic,.description,.repo-title,.metric,.reaction,.discover{min-width:0;overflow-wrap:anywhere}
+@container(max-width:385px){
+ .filters{display:grid;grid-template-columns:1fr 1fr auto;gap:5px}
+ .control{max-width:100%;min-width:0;width:100%;text-overflow:ellipsis}
+ .tools{gap:0;grid-column:3}
+ .discover-tools{margin-left:0;flex-wrap:wrap}
+ .actions{flex-wrap:wrap}
+ .intro h2{line-height:1.25}
+ .intro{gap:9px}
+ .repo-head{flex-wrap:wrap}
+ .repo-head .saved{padding-inline:7px}
+}
+@container(max-width:310px){
+ .filters{grid-template-columns:1fr 1fr}
+ .tools{grid-column:1/-1;justify-self:end}
+ .navigation{gap:0}
+ .nav-btn{padding:0 4px}
+ .repo-card{padding:10px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .skeleton span{animation:sf-breathe 1.4s ease-in-out infinite alternate;background:color-mix(in srgb,var(--muted) 18%,var(--bg))}
+ .repo-card,.welcome,.preview:not([hidden]){animation:sf-intro .17s ease-out}
+ .interest,.reaction,.icon-btn,.repo-card{transition:background-color .14s,border-color .14s,color .14s}
+ .reaction[aria-pressed=true] svg{animation:sf-tap .2s ease-out}
+}
+@keyframes sf-breathe{from{opacity:.45}to{opacity:1}}
+@keyframes sf-intro{from{opacity:.5;translate:0 3px}to{opacity:1;translate:0 0}}
+@keyframes sf-tap{50%{transform:scale(1.16)}}

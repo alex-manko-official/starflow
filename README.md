@@ -4,9 +4,9 @@
 
 **Turn your GitHub stars into a feed of projects worth exploring.**
 
-Starflow brings personalized recommendations to the center of [GitHub Home](https://github.com/) in Chrome. Preview a README, follow a trail of related tools and save the ones you want to try. Your regular dashboard is one click away.
+Starflow brings personalized recommendations to the center of [GitHub Home](https://github.com/) in Chrome and Firefox. Preview a README, follow a trail of related tools and save the ones you want to try. Your regular dashboard is one click away.
 
-**[Download Starflow 1.5.0 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.5.0/Starflow-1.5.0.zip)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
+**[Download Starflow 1.6.0 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.0/Starflow-1.6.0.zip)** · **[Firefox test build](#install-in-firefox)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
 ![Starflow on GitHub Home. Preview delta, use More like this to find Zellij, then bookmark it and open Saved.](demo.gif)
 
@@ -14,7 +14,18 @@ Starflow brings personalized recommendations to the center of [GitHub Home](http
 
 *The animation uses sample GitHub data from a Starflow test session.*
 
-## Discovery Update · 1.5.0
+## Intelligence Update · 1.6.0
+
+A terminal project can lead you to a shell profiler in a language you have never tried. Look for an **Explore … via …** explanation under the card. Turn off **Explore nearby topics** in Feed settings to stick to direct matches.
+
+- **Interest graph.** Starflow looks for topics that occur together across projects from at least two owners. The graph lives in memory. Up to two slots in a full 12-card batch can explore related topics. They keep the same language, activity, privacy and exclusion filters. An expansion search may send a related topic to GitHub.
+- **Two time scales.** Stars, your projects, selected topics, saves and explicit feedback shape long-term preferences. Opening or visiting a project fades on a seven-day scale and stops contributing after 30 days. Reading hints stay temporary. Reopening a saved project does not renew the save’s original weight.
+- **Hidden gems.** Small projects get extra credit for recent pushes, early star growth, fork activity and youth. This is a ranking heuristic. It cannot predict which project will become popular.
+- **Smoother scrolling.** While you approach the next page, Starflow can rank cached candidates ahead of time. This uses no additional API calls. The worker keeps one provisional page for up to 20 seconds and checks the context again on delivery. Reduced motion is respected.
+
+[See the comparison, API budgets and security review](VALIDATION.md)
+
+## Discovery features
 
 **Start anywhere.** Choose topics on your first visit or skip straight to a varied mix of active projects. On return visits, Starflow can show a fresh selection from the local cache while it checks for updates. The cards already on screen stay in place.
 
@@ -43,12 +54,21 @@ Suppose you like Rust command-line tools. A card for **delta** catches your eye 
 
 You need Chrome 120 or later and a signed-in GitHub account. The extension runs without a token, a separate account or a build step.
 
-1. Download **[Starflow-1.5.0.zip](https://github.com/alex-manko-official/starflow/releases/tag/v1.5.0)** from the release assets. Extract it to a folder you can keep in place.
+1. Download **[Starflow-1.6.0.zip](https://github.com/alex-manko-official/starflow/releases/tag/v1.6.0)** from the release assets. Extract it to a folder you can keep in place.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Refresh [GitHub Home](https://github.com/). Open **For you**, then use the gear icon to check your username and add up to 12 topics. Try `rust, cli, terminal`.
 
 **Updating an existing install?** Replace the files in the same folder, click **Reload** on the Starflow card in `chrome://extensions` and refresh GitHub.
+
+## Install in Firefox
+
+Use Firefox Desktop 140 or newer. This is an unsigned development build for **temporary** installation.
+
+1. Download **[Starflow-1.6.0-Firefox.zip](https://github.com/alex-manko-official/starflow/releases/download/v1.6.0/Starflow-1.6.0-Firefox.zip)** and keep the ZIP intact.
+2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select the ZIP.
+3. Refresh [GitHub Home](https://github.com/) while signed in. If Firefox asks, allow access to GitHub and its API.
+4. Repeat step 2 after restarting Firefox. Stable installs require a signed build. Keep signature verification enabled.
 
 ## How recommendations work
 
@@ -63,7 +83,7 @@ The feed mixes close matches so each visit can surface something new. A narrow f
 2. **Find candidates.** GitHub Search provides matches for your top topics and languages, alongside active and recently created projects. Starflow merges results across queries and removes duplicates.
 3. **Compare content.** The engine builds TF-IDF vectors from repository names, descriptions, topics and languages. It measures cosine similarity to your positive preferences and reduces scores for projects similar to those you have hidden.
 4. **Find shared interests.** Optional collaborative filtering samples stargazers from up to two projects you starred. It compares up to three other users’ recent public stars with yours. A larger overlap gives their other projects more weight.
-5. **Rank by fit.** Content relevance contributes 60% of the base score, shared stars 15%, activity 11%, popularity 8% and freshness 6%. Similarity to hidden projects can subtract up to 23 percentage points. With a profile, candidates need a topic, language, description or collaborative match. Selecting a language explicitly counts as a match.
+5. **Rank by fit.** Content relevance contributes 60% of the base score, shared stars 15%, activity 11%, popularity 8% and freshness 6%. Similarity to hidden projects can subtract up to 23 percentage points. For direct picks with a profile, candidates need a topic, language, description or collaborative match. Selecting a language explicitly counts as a match.
 6. **Adapt during browsing.** The next batch takes up to eight distinct recent projects into account. Interested, Save and More like this count more than opening a repository or previewing its README. Hide takes precedence. The extra weight fades with time and subsequent actions. It expires after 30 minutes. As similar projects fill the batch, their extra boost shrinks to leave room for other interests. Existing cards stay in place.
 7. **Estimate reading interest.** With **Active reading time** enabled, the next batch can lightly favor projects like those you paused to read. A pause is a noisy signal. The extra adjustment is capped at 0.01488 of the base score scale. Explicit feedback on the same project takes priority. The reading signal cannot bypass filters, exclusions or the relevance gate.
 8. **Draw a fresh mix.** For each slot, the engine shortlists projects close to the strongest remaining personal match and the best overall score in that group. It favors projects missing from recent batches. A weighted random draw then balances score, similarity to earlier cards and repeated owners. The engine removes each pick before drawing again. A project delivered twice in the last 20 batches within 72 hours sits out new draws. Projects with a known last push or update over a year ago also sit out. Saved bookmarks remain accessible.
@@ -109,10 +129,10 @@ Recommendations run locally. GitHub receives the API requests needed to find and
 - **GitHub access.** A content script on `github.com` detects navigation and reads your username on the homepage. It displays the feed only on a recognized, signed-in personal dashboard. The toolbar action uses `activeTab` to open GitHub Home.
 - **Network requests.** The extension reads public repository data from `api.github.com`. GitHub receives the relevant usernames, repository names and search terms.
 - **Reading and discovery.** Opening a preview requests the README from the GitHub API. The worker keeps up to 24 short plain-text excerpts in memory for reuse for up to 30 minutes. It loads no embedded images or scripts. A similarity request can run one additional GitHub search. Both features count against GitHub API limits.
-- **Session and resume.** The short-term ranking context stays in the current page. Your usual feedback and project clicks still update your local profile. With Continue on return enabled (default), Chrome stores one position with project names, filters and a timestamp, discarded on the first check after seven days. The page keeps up to four temporary reading hints in memory. Each contains repository metadata, a coarse level and a timestamp for decay. These expire after 15 minutes or when you leave Home. The extension sends hints to its local worker only. It never writes raw timing events to storage or sends them to GitHub.
-- **Local storage.** Chrome stores your profile, feedback, saved projects, cached repository metadata, star count samples and weekly project IDs. The weekly list expires at the next Monday boundary and is cleared on the next feed request. To reduce repeats, the extension keeps up to 20 recent batches of repository names, filter settings and timestamps locally. It ignores batches older than 72 hours and removes them on the next feed request. This history is separate from optional visit tracking, which is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
-- **Profile changes.** Changing the username clears local recommendations, feedback and saved projects for the previous profile.
-- **Optional token.** Under **API token and advanced settings**, use a fine-grained, read-only token limited to public resources. Reading your own stars may require read access to **Starring**. Chrome keeps the token in extension session storage until the browser restarts or the extension reloads.
+- **Session and resume.** The page sends short-lived ranking context to the local worker. A provisional page can keep it in worker memory for up to 20 seconds. Your usual feedback and project clicks still update your local profile. With Continue on return enabled (default), Your browser stores one position with project names, filters and a timestamp, discarded on the first check after seven days. The page keeps up to four temporary reading hints in memory. Each contains repository metadata, a coarse level and a timestamp for decay. These expire after 15 minutes or when you leave Home. The extension sends hints to its local worker only. It never writes raw timing events to storage or sends them to GitHub.
+- **Local storage.** Your browser stores your profile, feedback, saved projects, cached repository metadata, star count samples and weekly project IDs. The weekly list expires at the next Monday boundary and is cleared on the next feed request. To reduce repeats, the extension keeps up to 20 recent batches of repository names, filter settings and timestamps locally. It ignores batches older than 72 hours and removes them on the next feed request. This history is separate from optional visit tracking, which is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
+- **Profile changes.** After a GitHub account switch, Home pauses the feed to protect local bookmarks. Use a separate browser profile for each account. Changing the username clears local recommendations, feedback and saved projects for the previous profile.
+- **Optional token.** Under **API token and advanced settings**, use a fine-grained, read-only token limited to public resources. Reading your own stars may require read access to **Starring**. Your browser keeps the token in extension session storage until the browser restarts or the extension reloads.
 
 </details>
 
@@ -144,7 +164,8 @@ node tests/compare.cjs
 
 | Files | Purpose |
 | --- | --- |
-| `manifest.json`, `icons/` | Chrome Manifest V3 configuration, SVG source and toolbar icons |
+| `package.py` | Reproducible Chrome and Firefox packages with separate background declarations |
+| `manifest.json`, `icons/` | Manifest V3 configuration, SVG source and toolbar icons |
 | `background.js` | GitHub API calls, caching, profile updates and feedback |
 | `attention.js` | Visibility checks and reading pause detection |
 | `recommender.js` | Content scoring, collaborative signals and diversity ranking |

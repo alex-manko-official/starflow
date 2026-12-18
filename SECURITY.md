@@ -27,4 +27,4 @@ If a secret entered Git history, treat it as compromised even after removing it 
 
 ## Data boundaries
 
-Starflow reads public project metadata through GitHub’s API. The optional token belongs in Chrome session storage and is sent only to `api.github.com`. Prefer the smallest read-only permissions. Never grant write access for recommendations. **Reset local data** clears the local recommendation cache, feedback, bookmarks and reading position. Use **Remove token** separately. See [Privacy and controls](README.md#privacy-and-controls) for the other settings.
+Starflow reads public project metadata through GitHub’s API. The optional token belongs in extension session storage and is sent only to `api.github.com`. Prefer the smallest read-only permissions. Never grant write access for recommendations. **Reset local data** clears the local recommendation cache, feedback, bookmarks and reading position. Use **Remove token** separately. See [Privacy and controls](README.md#privacy-and-controls) for the other settings.
