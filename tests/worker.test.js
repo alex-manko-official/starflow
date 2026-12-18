@@ -251,3 +251,56 @@ test('two recent batches suppress a repeat, with a bounded lifetime and stale pr
  assert.deepEqual(E.rank(pool,E.profile([],[]),{now,history}),[]);
  assert.equal(E.rank(pool,E.profile([],[]),{now:now+2*day,history}).length,1);
 });
+
+test('one provisional page costs no requests or impressions and is invalidated on feedback',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo',home:true});
+ const first=(await h.ask('batch')).result.items;
+ const page={mode:'for-you',language:'',exclude:first.map(x=>x.repo.full_name),session:[],reading:[]};
+ const before=structuredClone(h.local.rcState),requests=h.requests.length;
+ assert.equal((await h.ask('prepare',page)).result.ready,true);
+ assert.equal(h.requests.length,requests);assert.deepEqual(h.local.rcState,before);
+ const result=(await h.ask('batch',page)).result;
+ assert.equal(result.prefetched,true);assert.equal(result.items.length,12);
+ assert.ok(result.items.every(x=>!page.exclude.includes(x.repo.full_name)));
+ await h.ask('prepare',page);
+ await h.ask('feedback',{repo:result.items[0].repo,action:'hidden',value:true});
+ const fresh=(await h.ask('batch',page)).result;
+ assert.equal(fresh.prefetched,false);assert.ok(fresh.items.every(x=>x.repo.full_name!==result.items[0].repo.full_name));
+});
+test('a different detected account cannot see the previous cache, history or bookmarks',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo',home:true});
+ const repo=mockRepo('demo/saved');await h.ask('feedback',{repo,action:'saved',value:true});
+ const other=await h.ask('init',{detected:'other',home:true});
+ assert.deepEqual(other.result,{accountChanged:true,cached:[]});
+ assert.equal((await h.ask('batch',{mode:'saved',account:'other'})).ok,false);
+ assert.equal((await h.ask('batch',{mode:'saved',account:'demo'})).result.items.length,1);
+});
+test('expired visit metadata is removed independently of saved bookmarks',async()=>{
+ const h=harness();await h.ask('init',{detected:'demo'});
+ const old=Date.now()-31*864e5,repo=mockRepo('demo/early');
+ const next=harness();next.local.rcState=h.local.rcState;
+ next.local.rcState.feedback={'demo/early':{repo,saved:true,visited:true,time:old},'demo/visit':{repo:mockRepo('demo/visit'),opened:true,time:old}};
+ const saved=await next.ask('batch',{mode:'saved'});
+ assert.equal(saved.result.items.length,1);
+ assert.equal(next.local.rcState.feedback['demo/early'].visited,undefined);
+ assert.equal(next.local.rcState.feedback['demo/visit'],undefined);
+});
+for(const size of [0,10,100,1000])test('API cost and cache behavior for '+size+' public stars',async()=>{
+ let page=0;
+ const h=harness(p=>{
+   if(p==='/users/demo/starred'){
+     const start=page++*100;
+     return Array.from({length:Math.min(100,Math.max(0,size-start))},(_,i)=>({repo:mockRepo('profile/star'+(start+i),i)}));
+   }
+   if(p==='/users/demo/repos'||p.endsWith('/stargazers'))return [];
+ });
+ await h.ask('init',{detected:'demo',home:true});
+ const first=await h.ask('batch',{mode:'for-you'});
+ assert.equal(first.result.stats.stars,Math.min(size,300));assert.equal(first.result.items.length,12);
+ assert.equal(page,Math.min(Math.floor(size/100)+1,3));
+ const cold=h.requests.length;
+ assert.equal(cold,page+1+3+(size?2:0));
+ const cached=(await h.ask('init',{detected:'demo',home:true})).result.cached;
+ assert.equal(cached.length,12);assert.equal(h.requests.length,cold);
+ assert.ok(h.requests.every(x=>!x.auth));
+});

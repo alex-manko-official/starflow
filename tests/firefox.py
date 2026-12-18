@@ -1,0 +1,121 @@
+"""Install the actual Firefox ZIP in a clean, headless WebDriver profile."""
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.request import Request, urlopen
+from urllib.error import URLError, HTTPError
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from package import build
+
+
+def wait_for(check, seconds=15):
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        if check():
+            return True
+        time.sleep(.15)
+    return False
+
+
+def smoke(archive, port):
+    session = ''
+
+    def api(path, body=None, method=None):
+        data = None if body is None else json.dumps(body).encode()
+        req = Request(f'http://127.0.0.1:{port}'+session+path, data=data,
+                      headers={'Content-Type': 'application/json'}, method=method)
+        try:
+            with urlopen(req, timeout=60) as response:
+                return json.load(response)['value']
+        except HTTPError as exc:
+            value = json.load(exc)['value']
+            raise RuntimeError(value.get('message', value.get('error'))) from None
+
+    def ready():
+        try:
+            return api('/status')['ready']
+        except URLError:
+            return False
+
+    def js(code):
+        return api('/execute/sync', {'script': code, 'args': []})
+
+    assert wait_for(ready), 'Geckodriver did not start'
+    options = {'args': ['-headless'], 'binary': shutil.which('firefox')}
+    info = api('/session', {'capabilities': {'alwaysMatch': {
+        'browserName': 'firefox', 'moz:firefoxOptions': options}}})
+    session = '/session/' + info['sessionId']
+    try:
+        version = info['capabilities']['browserVersion']
+        addon = api('/moz/addon/install', {
+            'addon': base64.b64encode(archive.read_bytes()).decode(), 'temporary': True})
+        assert addon == '{939343f5-73d2-48c8-8830-fe62142cf60e}'
+        print('Firefox', version, 'installed the unmodified temporary ZIP', flush=True)
+        if os.environ.get('STARFLOW_LIVE') != '1':
+            return
+        # A fresh browser with no accounts, cookies or injected credentials.
+        api('/timeouts', {'pageLoad': 45000})
+        api('/url', {'url': 'https://github.com/'})
+        assert js("return location.origin==='https://github.com' && !!document.querySelector('main')"), 'GitHub Home unavailable'
+        assert js("return !document.getElementById('starflow-root') && !document.body.classList.contains('logged-in')")
+        print('Live GitHub Home, signed out, no takeover', flush=True)
+        # Reproduce just the observed public structure. Never authenticate the
+        # test runner or read account content. Keep the actual GitHub origin.
+        js("""
+          const main=document.createElement('main'), target=document.createElement('div');
+          main.className='flex-1';target.id='dashboard';target.className='dashboard';
+          const news=document.createElement('div');news.className='news';
+          target.append(document.createElement('h1'),news);main.append(target);
+          document.body.classList.add('logged-in');
+          document.body.replaceChildren(document.createElement('header'), document.createElement('aside'), main, document.createElement('aside'));
+          document.dispatchEvent(new Event('turbo:load'));
+        """)
+        mounted = "return !!document.querySelector('main #dashboard > #starflow-root + .news[hidden]')"
+        assert wait_for(lambda: js(mounted)), 'Firefox failed to mount the feed'
+        assert js("return document.querySelectorAll('aside:not([hidden])').length===2")
+        # A real message round trip to the event page creates the picker.
+        root = api('/element', {'using':'css selector','value':'#starflow-root'})
+        rid = next(iter(root.values()))
+        shadow = next(iter(api('/element/'+rid+'/shadow').values()))
+        def find(selector):
+            try:
+                return next(iter(api('/shadow/'+shadow+'/element',
+                                      {'using':'css selector','value':selector}).values()))
+            except RuntimeError as err:
+                if 'Unable to locate' not in str(err):
+                    raise
+                return None
+        assert wait_for(lambda: find('.welcome:not([hidden])')), 'Firefox worker did not initialize'
+        if wait_for(lambda: find('.repo-card'), 24):
+            print('Firefox received and rendered live GitHub recommendations', flush=True)
+        else:
+            assert find('.notice:not([hidden])') or find('.feed-status .empty'), 'No feed or fallback state'
+            print('GitHub API unavailable or empty, fallback UI displayed', flush=True)
+        api('/element/'+find('[data-view="dashboard"]')+'/click', {})
+        assert wait_for(lambda: js("return !document.querySelector('#dashboard > .news').hidden"))
+        print('Firefox dashboard fixture and worker handshake passed', flush=True)
+    finally:
+        api('', method='DELETE')
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as work:
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        proc = subprocess.Popen(['geckodriver', '--port', str(port), '--log', 'error'],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            smoke(build(Path(work), firefox=True), port)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)

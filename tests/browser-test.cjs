@@ -4,6 +4,11 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const output=process.env.STARFLOW_FRAMES;
+const live=process.env.STARFLOW_LIVE==='1'||(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_EVENT_NAME==='push');
+const report=async text=>{
+ console.log(text);
+ if(process.env.GITHUB_STEP_SUMMARY)await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,text+'\n\n');
+};
 const demo=output?require('./demo.cjs'):null;
 (async()=>{
  const ext=path.resolve(__dirname,'..'),profile=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'rc-chrome-'));
@@ -97,6 +102,34 @@ const demo=output?require('./demo.cjs'):null;
  await mode('trending');
  await wait('.repo-card');
  assert.match(await html('.feed'),/Star pace since launch/);
+ for(const colorScheme of ['light','dark']){
+   await page.emulateMedia({colorScheme,reducedMotion:'reduce'});
+   await page.evaluate(theme=>{
+     document.documentElement.style.setProperty('--bgColor-default',theme==='dark'?'#0d1117':'#ffffff');
+     document.documentElement.style.setProperty('--fgColor-default',theme==='dark'?'#e6edf3':'#1f2328');
+   },colorScheme);
+   for(const width of [320,375,644]){
+     await page.setViewportSize({width,height:840});
+     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+     const box=await page.locator('#starflow-root').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
+     assert.ok(box.width&&box.scroll<=box.width+1,JSON.stringify({colorScheme,width,box}));
+   }
+ }
+ await report('Chromium passed the dashboard fixture at 320, 375 and 644 px in both themes.');
+ if(live){
+   await ctx.unroute('https://github.com/**');
+   await page.goto('https://github.com/',{waitUntil:'domcontentloaded',timeout:45000});
+   await page.locator('main').first().waitFor({state:'attached',timeout:10000});
+   assert.equal(new URL(page.url()).origin,'https://github.com');
+   assert.equal(await page.locator('#starflow-root').count(),0);
+   await report('Chromium left live signed-out GitHub Home intact.');
+ }
  console.log('MV3 integration OK: onboarding, J and K, weekly picks, trending, inline mounting, saving, dashboard, feedback, undo, scrolling and navigation');
  }finally{await ctx.close();await fs.rm(profile,{recursive:true,force:true});}
+ if(!demo&&(process.env.GITHUB_ACTIONS||process.env.STARFLOW_FIREFOX||live)){
+   const {execFileSync}=require('node:child_process');
+   const log=execFileSync('python3',['-B',path.join(__dirname,'firefox.py')],{
+     env:{...process.env,STARFLOW_LIVE:live?'1':'0'},encoding:'utf8',timeout:150000});
+   await report(log.trim());
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;});
