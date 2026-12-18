@@ -33,7 +33,8 @@ function dot(a,b){let s=0;for(const [k,v] of a)s+=v*(b.get(k)||0);return clamp(s
 function top(map,n=8){return [...map.entries()].filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,n);}
 function feedbackWeight(rec,now=Date.now()){
   const decay=Math.exp(-Math.max(0,(now-(rec.time||now))/DAY)/150);
-  return decay*((rec.liked?3.5:0)+(rec.saved?2.3:0)+(rec.opened?0.65:0)+(rec.visited?0.35:0)-(rec.hidden?5:0));
+  if(rec.hidden)return -5*decay;
+  return decay*((rec.liked?3.5:0)+(rec.saved?2.3:0)+(rec.opened?0.65:0)+(rec.visited?0.35:0));
 }
 function profile(seeds,own,feedback={},topics=[],now=Date.now()){
   const docs=[],langs=new Map(),tags=new Map(),excluded=new Set();
@@ -123,8 +124,27 @@ function recommend(candidates,p,options={}){
   let norm=Math.sqrt([...centroid.values()].reduce((s,v)=>s+v*v,0))||1;for(const [t,v] of centroid)centroid.set(t,v/norm);
   const negatives=negative.slice(-80).map(x=>({v:vec(terms(x.r),idf),w:Math.abs(x.w)}));
   const tagMax=Math.max(1,...p.tags.values()),langMax=Math.max(1,...p.langs.values());
+  // Keep the long-term fit gate independent of this short-term adjustment.
+  // Reusing a language alone doesn't imply interest in the same problem.
+  function content(r){
+    const t=terms(r);
+    if(r.language)t.delete('lang:'+r.language.toLowerCase());
+    return vec(t,idf);
+  }
+  const weights={readme:.35,opened:.55,similar:.85,saved:.9,liked:1,hidden:-1.25};
+  const session=[],used=new Set();
+  for(const event of (Array.isArray(options.session)?options.session:[]).slice(0,8)){
+    const r=normalize(event?.repo),w=weights[event?.action],elapsed=now-event?.time;
+    if(!r||r.private||typeof w!=='number'||used.has(key(r))||!(elapsed>=0&&elapsed<1800000))continue;
+    used.add(key(r));
+    session.push({v:content(r),w:w*Math.exp(-session.length/4-elapsed/900000)});
+  }
+  const anchor=options.relatedTo?content(options.relatedTo):null;
   const evaluated=pool.map(c=>{
     const r=c.repo,v=vec(terms(r),idf);
+    const body=session.length||anchor?content(r):null;
+    const related=anchor?dot(body,anchor):0;
+    const intent=clamp(session.reduce((sum,x)=>sum+x.w*dot(body,x.v),0),-1,1);
     const semantic=Math.max(0,dot(v,centroid));
     const matched=r.topics.filter(t=>(p.tags.get(t)||0)>0).sort((a,b)=>p.tags.get(b)-p.tags.get(a));
     const topical=clamp(matched.slice(0,3).reduce((s,t)=>s+(p.tags.get(t)||0)/tagMax,0)/1.7);
@@ -136,9 +156,14 @@ function recommend(candidates,p,options={}){
     const penalty=negatives.reduce((s,x)=>Math.max(s,Math.max(0,dot(v,x.v))*clamp(x.w/5)),0);
     const fit=weightSum?clamp(.8*relevance+.2*c.co-.23*penalty):0;
     let score=weightSum? .60*relevance+.15*c.co+.11*active+.08*popularity+.06*freshness-.23*penalty : .38*active+.37*popularity+.25*freshness-.23*penalty;
+    // Negative feedback applies throughout. Positive feedback tapers off
+    // as the batch fills with projects matching the current interest.
+    const boost=Math.max(0,intent)*.062*(mode==='new'?.70:mode==='small'?.86:1);
+    score+=Math.min(0,intent)*.105;
     if(mode==='new')score=.70*score+.30*freshness;
     if(mode==='small')score=.86*score+.14*(1-popularity);
     let reasons=[];
+    if(intent>.28)reasons.push('Based on your recent picks');
     if(matched.length)reasons.push('Matches your topics · '+matched.slice(0,2).join(', '));
     if(language>.25&&r.language)reasons.push('Matches your language · '+r.language);
     if(c.co>0.08)reasons.push('Starred by people who share your interests');
@@ -146,7 +171,7 @@ function recommend(candidates,p,options={}){
     if(active>.75)reasons.push('Active development');
     if(freshness>.55)reasons.push('Recently created');
     if(!reasons.length)reasons.push(weightSum?'Explore a new interest':'Popular project');
-    return {...c,v,score,fit,components:{relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
+    return {...c,v,score,baseScore:score,boost,fit,components:{intent,related,relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
   });
   const history=recentHistory(options.history,now);
   const shown=selectionMemory(history,now);
@@ -156,7 +181,7 @@ function recommend(candidates,p,options={}){
   const random=options.random||Math.random;
   // With a personal profile, the feed requires evidence of a match. Keep the
   // explicit language filter as a valid signal even for a newly chosen language.
-  const scored=options.requireMatch&&weightSum?evaluated.filter(c=>{
+  const scored=anchor?evaluated.filter(c=>c.components.topical>0||c.components.related>=.24):options.requireMatch&&weightSum?evaluated.filter(c=>{
     const x=c.components;
     return options.language||x.topical>0||x.language>0||x.semantic>=.14||x.collaborative>=.08;
   }):evaluated;
@@ -169,13 +194,19 @@ function recommend(candidates,p,options={}){
   const contextVec=context.map(r=>vec(terms(r),idf));
   for(const r of context){const owner=r.owner.toLowerCase();owners.set(owner,(owners.get(owner)||0)+.35);}
   for(const c of scored)c.maxSim=contextVec.reduce((m,v)=>Math.max(m,Math.max(0,dot(c.v,v))*.6),0);
+  let exposure=0;
   while(scored.length&&selected.length<limit){
+    if(session.length){
+      const scale=1/(1+exposure*.8);
+      for(const row of scored)row.score=row.baseScore+scale*row.boost;
+    }
     const c=pick(scored,owners,shown,priorPage,!selected.length&&!excludes.size?previousLead:null,random);
     scored.splice(scored.indexOf(c),1);
     const owner=c.repo.owner.toLowerCase();
     owners.set(owner,(owners.get(owner)||0)+1);
     for(const other of scored)other.maxSim=Math.max(other.maxSim,Math.max(0,dot(other.v,c.v)));
-    const {v,maxSim,fit,...item}=c;
+    exposure+=Math.max(0,c.components.intent);
+    const {v,maxSim,fit,baseScore,boost,...item}=c;
     selected.push(item);
   }
   return {rows:selected,available,freshMatches};

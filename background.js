@@ -1,7 +1,7 @@
 /* MV3 worker. All GitHub requests and persistent data are owned by this worker. */
 importScripts('recommender.js');
 const E=RepoEngine, DAY=864e5, HOUR=36e5, API='https://api.github.com';
-const DEFAULT={username:'',topics:[],collaborative:true,visits:false};
+const DEFAULT={username:'',topics:[],collaborative:true,visits:false,rememberPosition:true};
 const fresh=()=>({version:1,settings:{...DEFAULT},feedHistory:[],lastDiscovery:0,feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{},sourceLanguage:'en'});
 let data, queue=Promise.resolve();
 const get=async()=>{if(!data){let stored=(await chrome.storage.local.get('rcState')).rcState;data=stored?.version===1?{...fresh(),...stored,settings:{...DEFAULT,...stored.settings}}:fresh();
@@ -31,9 +31,75 @@ async function api(path,params={},headers={}){
   if(remain==='0'&&reset>now)data.rate[bucket].blockUntil=reset+1000;
   return response.json();
 }
+const previews=new Map();
+function knownRepo(id){
+  const k=String(id||'').toLowerCase();
+  if(!/^[a-z0-9-]+\/[\w.-]+$/.test(k)||/\/\.{1,2}$/.test(k))return null;
+  const r=data.pool[k]?.repo||data.feedback[k]?.repo;
+  return r&&!r.private&&!r.archived&&!r.disabled&&!r.fork&&E.key(r)===k?r:null;
+}
+async function preview(r){
+  const k=E.key(r),cached=previews.get(k);
+  if(cached&&Date.now()-cached.time<30*60000)return cached.text;
+  let file;
+  try{file=await api('/repos/'+k+'/readme');}
+  catch(e){if(e.status===404)throw new Error('No README found.');throw e;}
+  if(file?.encoding!=='base64'||!file.content)throw new Error('Preview unavailable for this file.');
+  const raw=file.content.slice(0,48000).replace(/\s/g,'');
+  const bytes=Uint8Array.from(atob(raw.slice(0,raw.length-raw.length%4)),c=>c.charCodeAt(0));
+  // Clean up common Markdown noise. The UI only renders a text node.
+  const text=new TextDecoder().decode(bytes).replace(/\r/g,'')
+    .replace(/<!--[\s\S]*?-->/g,'').replace(/<[^<>\n]{1,2048}>/g,'')
+    .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g,'').replace(/\[([^\]\n]*)\]\([^)\n]*\)/g,'$1')
+    .replace(/^#{1,6}\s+/gm,'').replace(/\n{3,}/g,'\n\n').trim();
+  if(!text)throw new Error('No text to preview.');
+  const excerpt=text.length>2400?text.slice(0,2400).trimEnd()+'…':text;
+  previews.set(k,{time:Date.now(),text:excerpt});
+  if(previews.size>24)previews.delete(previews.keys().next().value);
+  return excerpt;
+}
+function currentPosition(){
+  const pos=data.position;
+  if(!pos)return null;
+  if(Date.now()-pos.time>7*DAY||!knownRepo(pos.keys[0])||data.feedback[pos.keys[0]]?.hidden){
+    delete data.position;return null;
+  }
+  return pos;
+}
+function remember(r,msg){
+  if(!data.settings.rememberPosition||msg.mode==='saved'||data.feedback[E.key(r)]?.hidden)return;
+  const following=Array.isArray(msg.following)?msg.following.slice(0,11).filter(k=>knownRepo(k)):[];
+  data.position={time:Date.now(),keys:[...new Set([E.key(r),...following])],
+    language:String(msg.language||'').slice(0,60),mode:['small','new'].includes(msg.mode)?msg.mode:'for-you'};
+}
+function restore(msg){
+  const pos=currentPosition();
+  if(!pos||pos.time!==msg.time)throw new Error('This position is no longer available.');
+  const excluded=recommendationProfile().excluded;
+  const items=pos.keys.flatMap(k=>{
+    const repo=knownRepo(k);
+    if(!repo||excluded.has(k))return [];
+    return [{repo,reasons:['From your previous visit'],feedback:feedbackView(k)}];
+  });
+  return {mode:pos.mode,language:pos.language,items};
+}
+async function similar(msg,r){
+  const p=E.profile([r],[]);
+  for(const k of recommendationProfile().excluded)p.excluded.add(k);
+  const mode=['small','new'].includes(msg.mode)?msg.mode:'for-you';
+  const language=String(msg.language||'').slice(0,60);
+  const opts={mode,language,limit:3,exclude:msg.exclude||[],relatedTo:r,history:data.feedHistory};
+  const draw=()=>E.rank(Object.values(data.pool).map(c=>c.repo),p,opts);
+  let rows=draw();
+  if(rows.length<3&&(data.rate.search?.blockUntil||0)<=Date.now()){
+    await expand(p,mode,language,1);rows=draw();
+  }
+  if(rows.length)data.feedHistory=[{time:Date.now(),first:false,mode,language,keys:rows.map(x=>E.key(x.repo))},...data.feedHistory].slice(0,20);
+  return {items:rows.map(x=>({repo:x.repo,reasons:['Similar to '+r.full_name],feedback:feedbackView(E.key(x.repo))}))};
+}
 function resetProfile({clearFeedback=true}={}){
   data.profile={stars:[],own:[],time:0};data.pool={};data.queries={};data.collabTime=0;data.needsExpand=true;data.seenVisits={};data.notices=[];
-  data.feedHistory=[];data.lastDiscovery=0;
+  data.feedHistory=[];data.lastDiscovery=0;delete data.position;previews.clear();
   if(clearFeedback)data.feedback={};
 }
 function recommendationProfile(){return E.profile(data.profile.stars,data.profile.own,data.feedback,data.settings.topics);}
@@ -132,7 +198,7 @@ async function batch(msg){
   const now=Date.now();
   await syncProfile(!!msg.force&&now-data.profile.time>5*60000);
   const p=recommendationProfile();
-  const opts={mode,language,exclude,limit:12,history:data.feedHistory,requireMatch:true,now};
+  const opts={mode,language,exclude,limit:12,history:data.feedHistory,session:msg.session,requireMatch:true,now};
   const draw=()=>E.recommend(Object.values(data.pool),p,opts);
   let result=draw();
   const first=exclude.length===0;
@@ -170,21 +236,40 @@ async function handle(msg,sender){
   await get();const fromOptions=sender.url?.startsWith(chrome.runtime.getURL(''));
   if(!msg||typeof msg.type!=='string')throw new Error('Invalid message');
   switch(msg.type){
-    case 'init':{const detected=username(msg.detected);if(!data.settings.username&&detected){data.settings.username=detected;await persist();}return stats();}
+    case 'init':{const detected=username(msg.detected);if(!data.settings.username&&detected){data.settings.username=detected;await persist();}
+      const pos=currentPosition();
+      return {...stats(),resume:pos?{time:pos.time,name:knownRepo(pos.keys[0]).full_name}:null};}
     case 'settings':{
       const next=msg.settings||{},u=username(next.username??data.settings.username);
       if(next.username?.trim()&&!u)throw new Error('Enter a valid GitHub username.');
       if(u!==data.settings.username){resetProfile();data.settings.username=u;}
       if(next.topics!==undefined){const t=topics(next.topics);if(t.join(',')!==data.settings.topics.join(','))data.needsExpand=true;data.settings.topics=t;}
       if(typeof next.collaborative==='boolean'&&next.collaborative!==data.settings.collaborative){data.settings.collaborative=next.collaborative;data.collabTime=0;data.needsExpand=true;if(!next.collaborative){for(const [k,c] of Object.entries(data.pool)){c.sources=c.sources.filter(x=>x!=='Shared stars');c.co=0;if(!c.sources.length)delete data.pool[k];}}}
+      if(typeof next.rememberPosition==='boolean'){
+        data.settings.rememberPosition=next.rememberPosition;
+        if(!next.rememberPosition)delete data.position;
+      }
       if(typeof next.visits==='boolean')data.settings.visits=next.visits;
       return stats();
     }
     case 'batch':return batch(msg);
+    case 'resume':return restore(msg);
+    case 'dismiss':if(data.position?.time===msg.time)delete data.position;return {};
+    case 'similar':
+    case 'readme':{
+      const r=knownRepo(msg.id);
+      if(!r)throw new Error('This project is no longer in the feed cache.');
+      if(msg.type==='similar')return similar(msg,r);
+      const text=await preview(r);
+      remember(r,msg);
+      return {text};
+    }
     case 'feedback':{
       const r=E.normalize(msg.repo),action=msg.action;if(!r||r.private||!['liked','saved','hidden','opened'].includes(action))throw new Error('Invalid feedback.');
       const k=E.key(r);const f=data.feedback[k]||{repo:r};
       f[action]=typeof msg.value==='boolean'?msg.value:!f[action];f.repo=r;f.time=Date.now();data.feedback[k]=f;
+      if(action==='opened'&&f.opened)remember(r,msg);
+      if(f.hidden&&data.position?.keys[0]===k)delete data.position;
       if(!f.liked&&!f.saved&&!f.hidden&&!f.opened&&!f.visited)delete data.feedback[k];return {feedback:feedbackView(k),stats:stats()};
     }
     case 'visit':{
@@ -203,7 +288,7 @@ async function handle(msg,sender){
       else await chrome.storage.session.remove('rcToken');
       data.rate={};data.profile.time=0;return {...stats(),hasToken:!!t};
     }break;
-    case 'reset':if(fromOptions){const s=data.settings;data=fresh();data.settings=s;return stats();}break;
+    case 'reset':if(fromOptions){const s=data.settings;data=fresh();previews.clear();data.settings=s;return stats();}break;
     case 'openOptions':await chrome.runtime.openOptionsPage();return {};
   }
   throw new Error('Unknown command.');
