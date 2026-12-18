@@ -37,7 +37,7 @@ const fs=require('node:fs/promises');
  let initial=await html('.feed');assert.match(initial,/repo-title/);assert.doesNotMatch(initial,/favorite-cli<\/a>/);
  await page.screenshot({path:path.resolve(__dirname,'../../repocurrent-preview.png')});
  await click('.repo-card:first-child .react-btn:nth-child(2)');await wait('.react-btn.selected');
- await click('.nav-btn:last-child');await new Promise(r=>setTimeout(r,450));assert.match(await html('.feed'),/Сохранено в твою коллекцию/);
+ await click('.nav-btn:last-child');await new Promise(r=>setTimeout(r,450));assert.match(await html('.feed'),/Saved to your collection/);
  await click('.nav-btn:first-child');await wait('.repo-card');await click('.repo-card:first-child .react-btn:first-child');await wait('.react-btn.selected');
  await click('.repo-card:first-child .react-btn:last-child');await wait('.toast:not([hidden])');
  await click('.close-btn');await wait('.panel[hidden]');await click('.launcher');await wait('.repo-card');

@@ -62,3 +62,17 @@ test('visited repositories only collected after opt in, once daily; reset clears
  assert.equal(h.local.rcState.feedback['org/project'].visited,true);
  await h.ask('reset',{},true);assert.equal(Object.keys(h.local.rcState.feedback).length,0);
 });
+
+test('English upgrade refreshes cached labels and keeps feedback and profile settings',async()=>{
+ const h=harness();
+ const repo=mockRepo('example/bookmark');
+ h.local.rcState={version:1,settings:{username:'demo',topics:['cli']},feedback:{'example/bookmark':{repo,saved:true,time:Date.now()}},pool:{old:{repo,sources:['legacy']}},queries:{old:{page:1}},collabTime:1,notices:['legacy']};
+ const init=await h.ask('init');
+ assert.equal(init.result.username,'demo');
+ assert.deepEqual(init.result.settings.topics,['cli']);
+ assert.equal(init.result.pool,0);
+ assert.equal(h.local.rcState.sourceLanguage,'en');
+ const saved=await h.ask('batch',{mode:'saved'});
+ assert.equal(saved.result.items[0].repo.full_name,'example/bookmark');
+ assert.equal(saved.result.items[0].reasons[0],'Saved to your collection');
+});
