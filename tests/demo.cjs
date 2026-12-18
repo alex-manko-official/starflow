@@ -40,7 +40,7 @@ function sampleAPI(){
  ['Byron/dua-cli','Find out which directories take up the most disk space.'],
  ['ClementTsang/bottom','Watch CPU, memory and network activity from a terminal.'],
  ['casey/just','Keep the commands for a project in a single recipe file.'],
- ['dandavison/delta','Read Git diffs with side-by-side syntax highlighting.'],
+ ['dandavison/delta','Read Git diffs with side-by-side syntax highlighting.','Run git diff | delta to inspect edits in your terminal. Try --side-by-side to compare both versions.'],
  ['dbrgn/tealdeer','Find practical command examples without leaving the shell.'],
  ['XAMPPRocky/tokei','Count lines of code by language in a project.'],
  ['extrawurst/gitui','Stage changes and browse Git history from the keyboard.'],
@@ -62,7 +62,7 @@ function sampleAPI(){
    if(p==='/search/repositories')body={items,total_count:items.length};
    if(p.endsWith('/readme')){
      const [name,desc,more]=examples.find(([id])=>id.toLowerCase()===p.slice(7,-7))||examples[0];
-     body={encoding:'base64',content:btoa(name+'\\n\\n'+(more||desc))};
+     body={encoding:'base64',content:btoa(name+'\n\n'+(more||desc))};
    }
    return new Response(JSON.stringify(body));
  };
