@@ -1,0 +1,69 @@
+name: Tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Run unit and integration tests
+        run: node --test tests/*.test.js
+      - name: Compare ranking against a fixed baseline
+        run: node tests/compare.cjs
+      - name: Inspect reachable Git history without logging matched data
+        run: node tests/history-audit.cjs
+      - name: Scan all refs with Gitleaks
+        run: |
+          set -eu
+          project="$PWD"
+          cd "$RUNNER_TEMP"
+          v=8.24.2
+          base="https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}"
+          curl -fsSL --retry 2 "${base}_linux_x64.tar.gz" -o "gitleaks_${v}_linux_x64.tar.gz"
+          curl -fsSL --retry 2 "${base}_checksums.txt" | grep 'linux_x64.tar.gz$' | sha256sum -c -
+          tar xzf "gitleaks_${v}_linux_x64.tar.gz" gitleaks
+          ./gitleaks git --log-opts=--all --redact=100 --no-banner "$project"
+          echo "Gitleaks scanned all fetched refs without findings." >> "$GITHUB_STEP_SUMMARY"
+
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          echo "NODE_PATH=$RUNNER_TEMP/tools/node_modules" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/tools/node_modules/.bin/playwright" install chromium
+      - name: Test the unpacked extension on a local GitHub Home fixture
+        run: node tests/browser-test.cjs
+      - name: Record demo using sample data
+        id: capture
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && hashFiles('demo.gif') == '')
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          STARFLOW_FRAMES="$RUNNER_TEMP/frames" node tests/browser-test.cjs
+          ffmpeg -loglevel error -framerate 14 -i "$RUNNER_TEMP/frames/%04d.png" -filter_complex "[0:v]split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" -loop 0 demo.gif
+      - uses: actions/upload-artifact@v4
+        if: steps.capture.outcome == 'success'
+        with:
+          name: starflow-demo
+          path: demo.gif
+          retention-days: 2
