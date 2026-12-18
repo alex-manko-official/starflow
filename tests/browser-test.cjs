@@ -3,13 +3,17 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
+const output=process.env.STARFLOW_FRAMES;
+const demo=output?require('./demo.cjs'):null;
 (async()=>{
  const ext=path.resolve(__dirname,'..'),profile=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'rc-chrome-'));
- const ctx=await chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,ignoreDefaultArgs:['--disable-extensions'],viewport:{width:1365,height:940},args:['--no-sandbox','--disable-extensions-except='+ext,'--load-extension='+ext]});
+ const ctx=await chromium.launchPersistentContext(profile,{...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{channel:'chromium'}),
+   headless:true,ignoreDefaultArgs:['--disable-extensions'],viewport:demo?{width:960,height:680}:{width:1365,height:940},args:['--no-sandbox','--disable-extensions-except='+ext,'--load-extension='+ext]});
  try{
  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker',{timeout:15000});
  console.log('Extension worker ready');
- await worker.evaluate(()=>{
+ if(demo)await worker.evaluate(demo.sampleAPI);
+ else await worker.evaluate(()=>{
    const mock=(name,i=0)=>({id:Math.abs([...name].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0),0)),full_name:name,description:'A thoughtfully built toolkit for fast developer workflows, automation, and productive terminals.',language:i%3===0?'Rust':i%3===1?'Python':'TypeScript',topics:i%3===0?['cli','terminal','rust']:i%3===1?['automation','developer-tools']:['developer-tools','typescript'],stargazers_count:120+i*75,forks_count:14+i,created_at:'2026-04-04T00:00:00Z',pushed_at:'2026-12-17T00:00:00Z'});
    globalThis.fetch=async input=>{
       const u=new URL(String(input)),p=u.pathname,page=Number(u.searchParams.get('page')||1);
@@ -23,7 +27,10 @@ const fs=require('node:fs/promises');
       return new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json','x-ratelimit-remaining':'99','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+3600)}});
    };
  });
- await ctx.route('https://github.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="user-login" content="demo"><title>GitHub fixture</title><style>body{margin:0;font:14px/1.5 system-ui}main{max-width:644px;margin:32px auto}</style><header>GitHub fixture</header><main><div id="dashboard"><h1 hidden>Dashboard</h1><div class="news"><p>Native dashboard</p></div></div></main><aside>Sidebar</aside>'}));
+ if(demo){
+   const body=await demo.home();
+   await ctx.route('https://github.com/**',r=>r.fulfill({contentType:'text/html',body}));
+ }else await ctx.route('https://github.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="user-login" content="demo"><title>GitHub fixture</title><style>body{margin:0;font:14px/1.5 system-ui}main{max-width:644px;margin:32px auto}</style><header>GitHub fixture</header><main><div id="dashboard"><h1 hidden>Dashboard</h1><div class="news"><p>Native dashboard</p></div></div></main><aside>Sidebar</aside>'}));
  const page=ctx.pages()[0]||await ctx.newPage();
  await page.goto('https://github.com/');
  const cdp=await ctx.newCDPSession(page);
@@ -39,6 +46,7 @@ const fs=require('node:fs/promises');
  assert.equal(await page.locator('aside').isVisible(),true);
  assert.match(await html('.profile'),/@demo/);
  assert.doesNotMatch(await html('.feed'),/favorite-cli/);
+ if(demo){await demo.record({page,wait,cdp,output});return;}
  await click('.repo-card:first-child .saved');
  await wait('.saved[aria-pressed=true]');
  await click('[data-view=saved]');
