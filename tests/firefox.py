@@ -83,7 +83,12 @@ def check_channel(archive):
         manifest = json.loads(xpi.read('manifest.json'))
         assert manifest['version'] == version
         assert manifest['browser_specific_settings']['gecko']['id'] == ADDON_ID
-        assert manifest['browser_specific_settings']['gecko'].get('update_url') in (None, UPDATE_URL)
+        settings = manifest['browser_specific_settings']
+        if version == '1.6.2':
+            assert settings['gecko']['update_url'] == UPDATE_URL
+        else:
+            assert 'update_url' not in settings['gecko']
+            assert 'gecko_android' in settings
     return signed
 
 
@@ -118,9 +123,21 @@ def smoke(archive, port, published=None):
             'browserName': 'firefox', 'moz:firefoxOptions': options}}})
         session = '/session/' + signed_info['sessionId']
         try:
+            # Exercise the handover from the self-hosted build to the AMO build
+            # in one profile. This does not force Firefox's periodic update timer.
+            with ZipFile(published) as xpi:
+                version = json.loads(xpi.read('manifest.json'))['version']
+            if version == '1.6.3':
+                with urlopen(RELEASES + '/v1.6.2/Starflow-1.6.2.xpi', timeout=30) as response:
+                    old = response.read(8 * 1024 * 1024)
+                assert hashlib.sha256(old).hexdigest() == '04d7c1c338e2eb8dc1d32233886d4c8e863acba7c86092ae972d7bd5d1fc561e'
+                assert api('/moz/addon/install', {
+                    'addon': base64.b64encode(old).decode(), 'temporary': False}) == ADDON_ID
             installed = api('/moz/addon/install', {
                 'addon': base64.b64encode(published.read_bytes()).decode(), 'temporary': False})
             assert installed == ADDON_ID
+            if version == '1.6.3':
+                print('Signed upgrade from 1.6.2 to 1.6.3 passed in the same profile.', flush=True)
             print('Firefox accepted the published XPI as a permanent installation.', flush=True)
         finally:
             api('', method='DELETE')
@@ -135,12 +152,12 @@ def smoke(archive, port, published=None):
         assert addon == ADDON_ID
         print('Firefox', version, 'installed the unmodified temporary ZIP', flush=True)
         if os.environ.get('GITHUB_ACTIONS') == 'true':
-            # Validate the same archive with Mozilla's unlisted extension rules.
+            # Validate the exact public listing package.
             with tempfile.TemporaryDirectory() as folder:
                 with ZipFile(archive) as package:
                     package.extractall(folder)
                 check = subprocess.run(['npm', 'exec', '--yes', '--package=web-ext@10.10.0', '--',
-                                        'web-ext', 'lint', '--self-hosted', '--source-dir', folder],
+                                        'web-ext', 'lint', '--source-dir', folder],
                                        text=True, capture_output=True, timeout=100)
                 if check.returncode:
                     print(check.stdout[-2500:], check.stderr[-1200:], file=sys.stderr)
@@ -210,7 +227,8 @@ if __name__ == '__main__':
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             archive = build(Path(work), firefox=True)
-            smoke(archive, port, check_channel(archive))
+            published = check_channel(archive)
+            smoke(build(Path(work), True, listed=True), port, published)
         finally:
             proc.terminate()
             proc.wait(timeout=10)
