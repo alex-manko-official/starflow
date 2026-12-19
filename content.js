@@ -240,6 +240,14 @@ function buildSettings(){
  const field=(title,input,help)=>append(el('label','field-wrap'),el('strong','',title),input,el('small','',help));
  const toggle=(title,help)=>{const input=el('input');input.type='checkbox';return {input,wrap:append(el('label','toggle'),append(el('div'),el('strong','',title),el('small','',help)),input)}};
  const c=toggle('Collaborative filtering','Include repositories starred by people who share your interests.'),v=toggle('Repository visits','Use visits to public GitHub repositories to personalize your feed.');collabCheck=c.input;visitCheck=v.input;
+ if(ext.runtime.getURL('').startsWith('moz-extension:')){
+   visitCheck.addEventListener('change',()=>{
+     if(!visitCheck.checked||stats?.settings.visits)return;
+     visitCheck.checked=false;
+     call('openOptions').catch(e=>showToast(e.message));
+   });
+   v.wrap.title='To enable visits, grant Firefox permission in advanced settings, save and reload GitHub Home.';
+ }
  const explore=toggle('Explore nearby topics','Include up to two related discoveries per 12 cards in For you, based on topics shared across projects.');exploreCheck=explore.input;
  const follows=toggle('People you follow','Include recent public stars from up to three accounts you follow each day.');followCheck=follows.input;
  const position=toggle('Continue on return','Remember the last project or README you opened in For you for up to seven days.');positionCheck=position.input;
@@ -321,6 +329,108 @@ function offerResume(pos){
  }),'Forget this position');
  resumeBar.replaceChildren(resume,dismiss);resumeBar.hidden=false;
 }
+/* GitHub renders the markup. Rebuild only supported, inert nodes in the shadow
+   tree. Never adopt parsed elements, styles, handlers, forms or raw URLs. */
+function renderReadme(container,html,repo){
+ const allowed=new Set(('article section div span p br hr h1 h2 h3 h4 h5 h6 strong b em i del s ins kbd samp sup sub mark small abbr blockquote pre code ul ol li dl dt dd table thead tbody tfoot tr th td caption details summary a img input ruby rt rp').split(' '));
+ const banned=new Set(('script style iframe frame object embed audio video svg math template link meta base noscript button textarea select canvas').split(' '));
+ const root='https://github.com/'+repo.full_name+'/blob/HEAD/';
+ const permittedImages=new Set(['raw.githubusercontent.com','camo.githubusercontent.com','user-images.githubusercontent.com','private-user-images.githubusercontent.com','avatars.githubusercontent.com','github.githubassets.com']);
+ const ids=new Map(),anchors=[];
+ const parsed=new DOMParser().parseFromString('<!doctype html><body><template>'+html.replace(/<\/?template\b/gi,'<span')+'</template>','text/html');
+ const inert=parsed.querySelector('template')?.content;
+ if(!inert)throw new Error('Open the README on GitHub to view this format.');
+ let count=0,partial=false;
+ function resolve(raw,image=false){
+   if(!raw||raw.length>8192||/[\u0000-\u001f\\]/.test(raw))return null;
+   try{
+     const u=new URL(raw,root);
+     if(u.username||u.password||!['https:','http:'].includes(u.protocol))return null;
+     if(!image)return u.href;
+     if(u.protocol!=='https:'||u.port)return null;
+     if(u.hostname==='github.com'){
+       const match=u.pathname.match(/^\/([\w.-]+)\/([\w.-]+)\/(?:raw|blob)\/(.+)$/);
+       if(match){u.hostname='raw.githubusercontent.com';u.pathname='/'+match[1]+'/'+match[2]+'/'+match[3];}
+       else if(/^\/user-attachments\/assets\/[a-f0-9-]+$/i.test(u.pathname))return u.href;
+     }
+     return permittedImages.has(u.hostname)?u.href:null;
+   }catch{return null;}
+ }
+ function slug(id){try{return decodeURIComponent(id).replace(/^user-content-/,'');}catch{return id;}}
+ function visit(node,parent,level){
+   if(++count>30000||level>60){partial=true;return;}
+   if(node.nodeType===3){parent.append(document.createTextNode(node.data));return;}
+   if(node.nodeType!==1||node.namespaceURI!=='http://www.w3.org/1999/xhtml')return;
+   const tag=node.localName,attr=name=>node.getAttribute(name)||'';
+   if(banned.has(tag))return;
+   const id=attr('id')||attr('name');
+   if(tag==='a'&&node.classList.contains('anchor')){
+     if(id)ids.set(slug(id),parent);return;
+   }
+   if(tag==='input'&&attr('type')!=='checkbox')return;
+   let out=parent;
+   if(allowed.has(tag)){
+     out=el(tag);
+     if(tag==='input'){
+       out.type='checkbox';out.checked=node.hasAttribute('checked');out.disabled=true;
+     }
+     if(tag==='a'){
+       const raw=attr('href'),href=resolve(raw);
+       if(href){
+         out.href=href;out.rel='noopener noreferrer nofollow';out.target='_blank';
+         if(raw.startsWith('#'))anchors.push([out,slug(raw.slice(1))]);
+       }
+     }
+     if(tag==='img'){
+       const alt=attr('alt').slice(0,350),src=resolve(attr('src'),true);
+       if(!src){
+         const href=resolve(attr('src'));
+         if(href&&parent.closest('a')===null){
+           const link=el('a','external-image',alt||'Open external image');
+           link.href=href;link.rel='noopener noreferrer nofollow';link.target='_blank';parent.append(link);
+         }else if(alt)parent.append(document.createTextNode(alt));
+         return;
+       }
+       out.alt=alt;out.referrerPolicy='no-referrer';out.loading='lazy';out.decoding='async';
+       if(/^\d{1,4}$/.test(attr('width')))out.width=Math.min(1600,Number(attr('width')));
+       out.addEventListener('error',()=>out.replaceWith(document.createTextNode(alt||'Image unavailable')),{once:true});
+       out.src=src;
+     }
+     if(attr('title'))out.title=attr('title').slice(0,500);
+     if(['left','center','right'].includes(attr('align')))out.setAttribute('align',attr('align'));
+     if(tag==='ol'&&/^\d{1,6}$/.test(attr('start')))out.start=Number(attr('start'));
+     if(['th','td'].includes(tag))for(const name of ['colspan','rowspan']){
+       if(/^[1-9]\d?$/.test(attr(name)))out.setAttribute(name,attr(name));
+     }
+     if(tag==='details')out.open=node.hasAttribute('open');
+     for(const name of node.classList){
+       if(/^(?:pl-[a-z]{1,6}|highlight|markdown-alert(?:-(?:note|tip|warning|important|caution|title))?|task-list-item|contains-task-list)$/.test(name))out.classList.add(name);
+     }
+     parent.append(out);
+     if(id&&!ids.has(slug(id)))ids.set(slug(id),out);
+   }
+   for(const child of node.childNodes){
+     if(count>=30000){partial=true;break;}
+     visit(child,out,level+1);
+   }
+ }
+ const body=el('div','markdown-body');
+ for(const node of inert.childNodes){visit(node,body,0);if(count>=30000)break;}
+ for(const [a,id] of anchors){
+   a.href='https://github.com/'+repo.full_name+'#'+encodeURIComponent(id);
+   const target=ids.get(id);
+   if(target)a.addEventListener('click',event=>{
+     if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();
+     for(let current=target;current&&current!==body;current=current.parentElement)if(current.localName==='details')current.open=true;
+     target.scrollIntoView({block:'nearest'});
+   });
+ }
+ if(!body.textContent.trim()&&!body.querySelector('img'))throw new Error('No supported README content. Open it on GitHub.');
+ if(partial)body.append(el('p','muted','This README is unusually complex. Continue on GitHub.'));
+ container.replaceChildren(body);
+}
+
 function card(item){
  const r=item.repo,id=r.full_name.toLowerCase(),f=item.feedback||{};
  const article=el('article','repo-card');if(item.discovery)article.dataset.discovery='true';article.dataset.repo=id;cardRepos.set(article,r);
@@ -405,7 +515,13 @@ function card(item){
  const preview=el('div','preview');preview.hidden=true;
  const excerpt=el('div','excerpt'),full=el('a','full-readme','Read on GitHub ↗');
  full.href=url+'#readme';full.target='_blank';full.rel='noopener noreferrer';
- excerpt.setAttribute('role','status');preview.append(excerpt,full);
+ const label=append(el('div','readme-bar'),icon('repo',15),el('strong','','README'),full);
+ const collapse=btn('discover collapse','Collapse README',null,()=>{
+   preview.hidden=true;readme.setAttribute('aria-expanded','false');
+   readme.focus({preventScroll:true});article.scrollIntoView({block:'nearest'});
+ });
+ preview.append(label,excerpt,collapse);
+ excerpt.setAttribute('role','region');excerpt.setAttribute('aria-label','Repository README');excerpt.tabIndex=0;
  let loaded=false;
  const readme=btn('discover readme','README',null,async()=>{
    preview.hidden=!preview.hidden;
@@ -416,7 +532,9 @@ function card(item){
    try{
      const result=await call('readme',{id,...position()});
      if(before!==epoch||!article.isConnected)return;
-     loaded=true;excerpt.textContent=result.text;signal(r,'readme');
+     if(result.html)renderReadme(excerpt,result.html,r);
+     else excerpt.textContent=result.text;
+     loaded=true;signal(r,'readme');
      if(view!=='saved')resumeBar.hidden=true;
    }catch(e){excerpt.textContent=e.message;}finally{readme.disabled=false;}
  });

@@ -6,13 +6,21 @@
 
 Starflow brings personalized recommendations to the center of [GitHub Home](https://github.com/) in Chrome and Firefox. Preview a README, follow a trail of related tools and save the ones you want to try. Your regular dashboard is one click away.
 
-**[Download Starflow 1.6.0 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.0/Starflow-1.6.0.zip)** · **[Firefox test build](#install-in-firefox)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
+**[Download Starflow 1.6.1 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.1/Starflow-1.6.1.zip)** · **[Firefox test build](#install-in-firefox)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
 ![Starflow on GitHub Home. Preview delta, use More like this to find Zellij, then bookmark it and open Saved.](demo.gif)
 
 **[Watch the 16-second Retro film with sound](Starflow.mp4)** · [Record a Chromium demo](CONTRIBUTING.md#exercise-the-unpacked-extension)
 
 *The animation uses sample GitHub data from a Starflow test session.*
+
+## README and Firefox update · 1.6.1
+
+Open **README** on a card to view GitHub-rendered headings, links, lists, tables, highlighted code, quotes, badges and supported images. Expand details, follow section links, or use **Collapse README** to get back to the feed. The reader scrolls within the card and follows GitHub’s theme.
+
+The extension reconstructs supported elements and excludes active content. Images from other hosts remain links. For diagrams, complex embeds or documents larger than 2 MiB, use **Read on GitHub**. A plain-text fallback is available for older JSON responses.
+
+[Privacy policy](PRIVACY.md) · [Firefox review and signing notes](FIREFOX.md)
 
 ## Intelligence Update · 1.6.0
 
@@ -54,7 +62,7 @@ Suppose you like Rust command-line tools. A card for **delta** catches your eye 
 
 You need Chrome 120 or later and a signed-in GitHub account. The extension runs without a token, a separate account or a build step.
 
-1. Download **[Starflow-1.6.0.zip](https://github.com/alex-manko-official/starflow/releases/tag/v1.6.0)** from the release assets. Extract it to a folder you can keep in place.
+1. Download **[Starflow-1.6.1.zip](https://github.com/alex-manko-official/starflow/releases/tag/v1.6.1)** from the release assets. Extract it to a folder you can keep in place.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Refresh [GitHub Home](https://github.com/). Open **For you**, then use the gear icon to check your username and add up to 12 topics. Try `rust, cli, terminal`.
@@ -65,7 +73,7 @@ You need Chrome 120 or later and a signed-in GitHub account. The extension runs 
 
 Use Firefox Desktop 140 or newer. This is an unsigned development build for **temporary** installation.
 
-1. Download **[Starflow-1.6.0-Firefox.zip](https://github.com/alex-manko-official/starflow/releases/download/v1.6.0/Starflow-1.6.0-Firefox.zip)** and keep the ZIP intact.
+1. Download **[Starflow-1.6.1-Firefox.zip](https://github.com/alex-manko-official/starflow/releases/download/v1.6.1/Starflow-1.6.1-Firefox.zip)** and keep the ZIP intact.
 2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select the ZIP.
 3. Refresh [GitHub Home](https://github.com/) while signed in. If Firefox asks, allow access to GitHub and its API.
 4. Repeat step 2 after restarting Firefox. Stable installs require a signed build. Keep signature verification enabled.
@@ -128,7 +136,7 @@ Recommendations run locally. GitHub receives the API requests needed to find and
 
 - **GitHub access.** A content script on `github.com` detects navigation and reads your username on the homepage. It displays the feed only on a recognized, signed-in personal dashboard. The toolbar action uses `activeTab` to open GitHub Home.
 - **Network requests.** The extension reads public repository data from `api.github.com`. GitHub receives the relevant usernames, repository names and search terms.
-- **Reading and discovery.** Opening a preview requests the README from the GitHub API. The worker keeps up to 24 short plain-text excerpts in memory for reuse for up to 30 minutes. It loads no embedded images or scripts. A similarity request can run one additional GitHub search. Both features count against GitHub API limits.
+- **Reading and discovery.** Opening a preview requests the README from the GitHub API. The worker reuses up to 24 rendered documents in memory for up to 30 minutes. Supported images load from GitHub and selected GitHub asset hosts without a referrer. Scripts are discarded. A similarity request can run one additional GitHub search. Both features count against GitHub API limits.
 - **Session and resume.** The page sends short-lived ranking context to the local worker. A provisional page can keep it in worker memory for up to 20 seconds. Your usual feedback and project clicks still update your local profile. With Continue on return enabled (default), Your browser stores one position with project names, filters and a timestamp, discarded on the first check after seven days. The page keeps up to four temporary reading hints in memory. Each contains repository metadata, a coarse level and a timestamp for decay. These expire after 15 minutes or when you leave Home. The extension sends hints to its local worker only. It never writes raw timing events to storage or sends them to GitHub.
 - **Local storage.** Your browser stores your profile, feedback, saved projects, cached repository metadata, star count samples and weekly project IDs. The weekly list expires at the next Monday boundary and is cleared on the next feed request. To reduce repeats, the extension keeps up to 20 recent batches of repository names, filter settings and timestamps locally. It ignores batches older than 72 hours and removes them on the next feed request. This history is separate from optional visit tracking, which is off by default. Turning this option off stops new collection. Use **Reset local data** to clear previous feedback and bookmarks.
 - **Profile changes.** After a GitHub account switch, Home pauses the feed to protect local bookmarks. Use a separate browser profile for each account. Changing the username clears local recommendations, feedback and saved projects for the previous profile.

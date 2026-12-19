@@ -183,3 +183,63 @@ h2,h3,p{margin:0}
 @keyframes sf-breathe{from{opacity:.45}to{opacity:1}}
 @keyframes sf-intro{from{opacity:.5;translate:0 3px}to{opacity:1;translate:0 0}}
 @keyframes sf-tap{50%{transform:scale(1.16)}}
+
+/* Primer-compatible README typography, scoped to the extension's shadow tree. */
+.preview{padding:0;background:var(--bg);overflow:hidden}
+.readme-bar{display:flex;align-items:center;gap:7px;padding:10px 14px;background:var(--subtle);border-bottom:1px solid var(--border)}
+.readme-bar strong{font-weight:600;font-size:13px}
+.readme-bar .full-readme{margin-left:auto}
+.preview .excerpt{max-height:min(65vh,680px);overflow:auto;padding:clamp(12px,4cqw,26px);margin:0;scroll-padding:14px;white-space:normal}
+.preview .excerpt:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+.collapse{display:flex;padding:9px 14px;width:100%;border-top:1px solid var(--line);font-size:12px}
+.collapse:hover{background:var(--subtle)}
+.markdown-body{font:400 15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--fg);overflow-wrap:anywhere}
+.markdown-body>:first-child,.markdown-body article>:first-child,.markdown-body .markdown-heading:first-child :is(h1,h2,h3){margin-top:0}
+.markdown-body>:last-child,.markdown-body article>:last-child{margin-bottom:0}
+.markdown-body :is(h1,h2,h3,h4,h5,h6){margin:24px 0 16px;line-height:1.25;font-weight:600}
+.markdown-body :is(h1,h2){border-bottom:1px solid var(--line);padding-bottom:.3em}
+.markdown-body h1{font-size:2em}
+.markdown-body h2{font-size:1.5em}
+.markdown-body h3{font-size:1.25em}
+.markdown-body h4{font-size:1em}
+.markdown-body h5{font-size:.875em}
+.markdown-body h6{font-size:.85em;color:var(--muted)}
+.markdown-body :is(p,ul,ol,dl,table,pre,blockquote,details,.markdown-alert){margin:0 0 16px}
+.markdown-body :is(ul,ol){padding-left:2em}
+.markdown-body li+li{margin-top:.25em}
+.markdown-body li :is(ul,ol){margin-bottom:0}
+.markdown-body .task-list-item{list-style-type:none}
+.markdown-body input[type=checkbox]{margin:0 .4em 0 -1.5em;pointer-events:none}
+.markdown-body dt{font-weight:600}
+.markdown-body dd{margin:0 0 12px 1.5em}
+.markdown-body a[href]{text-decoration:underline;text-underline-offset:2px}
+.markdown-body summary{cursor:pointer;display:list-item}
+.markdown-body details[open]>summary{margin-bottom:10px}
+.markdown-body hr{height:3px;margin:24px 0;border:0;background:var(--border)}
+.markdown-body blockquote,.markdown-body .markdown-alert{padding:0 1em;color:var(--muted);border-left:4px solid var(--border)}
+.markdown-body blockquote>:last-child,.markdown-body .markdown-alert>:last-child{margin-bottom:0}
+.markdown-body .markdown-alert{color:inherit;border-color:var(--alert,var(--link));padding-block:8px}
+.markdown-body .markdown-alert-title{color:var(--alert,var(--link));font-weight:600;margin-bottom:8px}
+.markdown-body .markdown-alert-tip{--alert:var(--fgColor-success,#1a7f37)}
+.markdown-body .markdown-alert-important{--alert:var(--fgColor-done,#8250df)}
+.markdown-body .markdown-alert-warning{--alert:var(--fgColor-attention,#9a6700)}
+.markdown-body .markdown-alert-caution{--alert:var(--negative)}
+.markdown-body :is(code,pre,kbd,samp){font:85%/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.markdown-body code,.markdown-body kbd{padding:.2em .4em;border-radius:5px;background:var(--bgColor-neutral-muted,#818b9826)}
+.markdown-body kbd{border:1px solid var(--border);box-shadow:inset 0 -1px var(--border)}
+.markdown-body pre{padding:14px;background:var(--subtle);border-radius:var(--radius);overflow:auto;white-space:pre;tab-size:4;max-width:100%}
+.markdown-body pre code{font:inherit;padding:0;background:none;white-space:inherit}
+.markdown-body .pl-k{color:var(--fgColor-danger,#cf222e)}
+.markdown-body .pl-c{color:var(--muted)}
+.markdown-body :is(.pl-c1,.pl-v,.pl-s,.pl-s1,.pl-ent){color:var(--link)}
+.markdown-body :is(.pl-en,.pl-e){color:var(--fgColor-done,#8250df)}
+.markdown-body table{display:block;width:max-content;max-width:100%;overflow:auto;border-collapse:collapse;font-size:93%}
+.markdown-body :is(td,th){border:1px solid var(--border);padding:6px 12px;min-width:3em}
+.markdown-body th{font-weight:600}
+.markdown-body tr:nth-child(even){background:var(--subtle)}
+.markdown-body img{max-width:100%;height:auto;vertical-align:middle}
+.markdown-body [align=center]{text-align:center}
+.markdown-body [align=right]{text-align:right}
+.markdown-body [align=left]{text-align:left}
+.markdown-body .external-image{font-size:13px}
+@container(max-width:420px){.markdown-body{font-size:14px}.markdown-body h1{font-size:1.6em}.markdown-body h2{font-size:1.3em}}

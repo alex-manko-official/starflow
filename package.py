@@ -6,7 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ('attention.js', 'background.js', 'content.js', 'feed.css', 'home.css',
-           'options.css', 'options.html', 'options.js', 'recommender.js',
+           'privacy.html', 'options.css', 'options.html', 'options.js', 'recommender.js',
            'icons/16.png', 'icons/32.png', 'icons/48.png', 'icons/128.png')
 
 
@@ -19,7 +19,12 @@ def build(directory, firefox=False):
         manifest['background'] = {'scripts': ['recommender.js', 'background.js']}
         manifest['browser_specific_settings'] = {'gecko': {
             'id': '{939343f5-73d2-48c8-8830-fe62142cf60e}',
-            'strict_min_version': '140.0'
+            'strict_min_version': '140.0',
+            'update_url': 'https://starflow-firefox-updates.ogurec-4406.chatgpt.site/updates.json',
+            'data_collection_permissions': {
+                'required': ['authenticationInfo', 'websiteContent', 'searchTerms'],
+                'optional': ['browsingActivity']
+            }
         }}
     version = manifest['version']
     target = directory / f'Starflow-{version}{suffix}.zip'

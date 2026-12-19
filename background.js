@@ -1,6 +1,12 @@
 /* MV3 worker. All GitHub requests and persistent data are owned by this worker. */
 if(typeof importScripts==='function')importScripts('recommender.js');
 const ext=globalThis.browser||chrome;
+const firefox=ext.runtime.getURL('').startsWith('moz-extension:');
+async function visitsGranted(){
+  if(!firefox)return true;
+  try{return (await ext.permissions.getAll()).data_collection?.includes('browsingActivity')===true;}
+  catch{return false;}
+}
 const E=RepoEngine, DAY=864e5, HOUR=36e5, API='https://api.github.com';
 const DEFAULT={username:'',topics:[],exploration:true,following:false,collaborative:true,visits:false,rememberPosition:true,readingTime:true};
 const fresh=()=>({version:1,welcome:true,followPool:{},followTime:0,weekly:null,settings:{...DEFAULT},feedHistory:[],lastDiscovery:0,feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{},sourceLanguage:'en'});
@@ -30,6 +36,13 @@ async function api(path,params={},headers={}){
   if(response.status===429||response.status===403){const retry=Number(response.headers.get('retry-after'))*1000;data.rate[bucket].blockUntil=retry?now+retry:remain==='0'&&reset>now?reset+1000:now+60000;throw new ApiError('GitHub is limiting requests. Wait a moment and try again.',response.status);}
   if(!response.ok)throw new ApiError(response.status===401?'Invalid GitHub token. Check your settings.':response.status===404?'GitHub could not find this profile or resource.':'GitHub API error ('+response.status+').',response.status);
   if(remain==='0'&&reset>now)data.rate[bucket].blockUntil=reset+1000;
+  if(headers.Accept==='application/vnd.github.html+json'){
+    if(Number(response.headers.get('content-length'))>2*1024*1024)throw new Error('README exceeds 2 MiB. Open it on GitHub.');
+    const body=await response.text();
+    if(body.length>2*1024*1024)throw new Error('README exceeds 2 MiB. Open it on GitHub.');
+    if(body.trimStart().startsWith('{'))return JSON.parse(body);
+    return body;
+  }
   return response.json();
 }
 const previews=new Map();
@@ -41,23 +54,29 @@ function knownRepo(id){
 }
 async function preview(r){
   const k=E.key(r),cached=previews.get(k);
-  if(cached&&Date.now()-cached.time<30*60000)return cached.text;
+  if(cached&&Date.now()-cached.time<30*60000)return cached.value;
   let file;
-  try{file=await api('/repos/'+k+'/readme');}
+  try{file=await api('/repos/'+k+'/readme',{},{Accept:'application/vnd.github.html+json'});}
   catch(e){if(e.status===404)throw new Error('No README found.');throw e;}
-  if(file?.encoding!=='base64'||!file.content)throw new Error('Preview unavailable for this file.');
-  const raw=file.content.slice(0,48000).replace(/\s/g,'');
-  const bytes=Uint8Array.from(atob(raw.slice(0,raw.length-raw.length%4)),c=>c.charCodeAt(0));
-  // Clean up common Markdown noise. The UI only renders a text node.
-  const text=new TextDecoder().decode(bytes).replace(/\r/g,'')
-    .replace(/<!--[\s\S]*?-->/g,'').replace(/<[^<>\n]{1,2048}>/g,'')
-    .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g,'').replace(/\[([^\]\n]*)\]\([^)\n]*\)/g,'$1')
-    .replace(/^#{1,6}\s+/gm,'').replace(/\n{3,}/g,'\n\n').trim();
-  if(!text)throw new Error('No text to preview.');
-  const excerpt=text.length>2400?text.slice(0,2400).trimEnd()+'…':text;
-  previews.set(k,{time:Date.now(),text:excerpt});
-  if(previews.size>24)previews.delete(previews.keys().next().value);
-  return excerpt;
+  let value;
+  if(typeof file==='string'&&file.trim()){
+    value={html:file};
+  }else if(file?.encoding==='base64'&&file.content){
+    // Compatibility with old API fixtures and proxies that return JSON.
+    const bytes=Uint8Array.from(atob(file.content.replace(/\s/g,'')),c=>c.charCodeAt(0));
+    const text=new TextDecoder().decode(bytes).replace(/<[^<>\n]{1,2048}>/g,'')
+      .replace(/\[([^\]\n]*)\]\([^)]*\)/g,'$1').replace(/^#{1,6}\s+/gm,'').trim();
+    value={text:text.length>2400?text.slice(0,2400)+'…':text};
+  }else throw new Error('No README found.');
+  previews.delete(k);
+  previews.set(k,{time:Date.now(),value,size:(value.html||value.text).length});
+  let total=0;
+  for(const [key,entry] of [...previews].reverse()){
+    total+=entry.size;
+    if(total>4*1024*1024||Date.now()-entry.time>=30*60000)previews.delete(key);
+  }
+  while(previews.size>24)previews.delete(previews.keys().next().value);
+  return value;
 }
 function currentPosition(){
   const pos=data.position;
@@ -352,6 +371,7 @@ async function handle(msg,sender){
   await get();const fromOptions=sender.url?.split(/[?#]/)[0]===ext.runtime.getURL('options.html');
   if(!msg||typeof msg.type!=='string')throw new Error('Invalid message');
   if(msg.type!=='batch')dropPrepared();
+  if(data.settings.visits&&['init','visit','options'].includes(msg.type)&&!(await visitsGranted()))data.settings.visits=false;
   if(!fromOptions&&data.account&&'account' in msg&&username(msg.account)!==data.account&&msg.type!=='init'){
     throw new Error('GitHub account changed. Reload this tab or use a separate browser profile.');
   }
@@ -377,6 +397,7 @@ async function handle(msg,sender){
       return stats();
     }
     case 'settings':{
+      if(msg.settings?.visits===true&&!(await visitsGranted()))throw new Error('Allow browsing activity in Firefox extension settings before enabling repository visits.');
       const next=msg.settings||{},u=username(next.username??data.settings.username);
       if(next.username?.trim()&&!u)throw new Error('Enter a valid GitHub username.');
       if(u!==data.settings.username){resetProfile();data.settings.username=u;if(fromOptions)delete data.account;}
@@ -405,9 +426,9 @@ async function handle(msg,sender){
       const r=knownRepo(msg.id);
       if(!r)throw new Error('This project is no longer in the feed cache.');
       if(msg.type==='similar')return similar(msg,r);
-      const text=await preview(r);
+      const document=await preview(r);
       remember(r,msg);
-      return {text};
+      return document;
     }
     case 'feedback':{
       const r=E.normalize(msg.repo),action=msg.action;if(!r||r.private||!['liked','saved','hidden','opened'].includes(action))throw new Error('Invalid feedback.');
@@ -441,6 +462,10 @@ async function handle(msg,sender){
   }
   throw new Error('Unknown command.');
 }
+if(firefox)ext.permissions.onRemoved.addListener(removed=>{
+  if(!removed.data_collection?.includes('browsingActivity'))return;
+  queue=queue.then(async()=>{await get();data.settings.visits=false;dropPrepared();await persist();}).catch(()=>{});
+});
 ext.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   if(sender.id!==ext.runtime.id)return false;
   queue=queue.then(async()=>{try{const result=await handle(message,sender);if(message.type!=='prepare')await persist();sendResponse({ok:true,result});}catch(e){try{if(data)await persist();}catch{}sendResponse({ok:false,error:errorMessage(e)});}});
