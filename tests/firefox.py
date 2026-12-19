@@ -1,5 +1,8 @@
 """Install the actual Firefox ZIP in a clean, headless WebDriver profile."""
 import base64
+import hashlib
+import re
+from zipfile import ZipFile
 import json
 import os
 from pathlib import Path
@@ -26,7 +29,48 @@ def wait_for(check, seconds=15):
     return False
 
 
-def smoke(archive, port):
+ADDON_ID = '{939343f5-73d2-48c8-8830-fe62142cf60e}'
+UPDATE_URL = 'https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json'
+RELEASES = 'https://github.com/alex-manko-official/starflow/releases/download'
+
+
+def check_channel(archive):
+    """Check packaging on every run. Only main may fetch a published XPI."""
+    with ZipFile(archive) as package:
+        gecko = json.loads(package.read('manifest.json'))['browser_specific_settings']['gecko']
+        assert gecko['id'] == ADDON_ID and gecko['update_url'] == UPDATE_URL
+    feed = json.loads((ROOT / 'updates.json').read_text())
+    assert set(feed['addons']) == {ADDON_ID}
+    updates = feed['addons'][ADDON_ID]['updates']
+    assert isinstance(updates, list)
+    if not updates:
+        print('Firefox update channel configured. No signed release advertised.', flush=True)
+        return
+    assert len(updates) == 1
+    entry = updates[0]
+    version = entry['version']
+    assert re.fullmatch(r'[0-9]+(?:[.][0-9]+){2}', version)
+    link = f'{RELEASES}/v{version}/Starflow-{version}.xpi'
+    assert entry['update_link'] == link
+    assert re.fullmatch(r'sha256:[a-f0-9]{64}', entry['update_hash'])
+    if not (os.environ.get('GITHUB_EVENT_NAME') == 'push' and
+            os.environ.get('GITHUB_REF') == 'refs/heads/main' and
+            os.environ.get('GITHUB_REPOSITORY') == 'alex-manko-official/starflow'):
+        return
+    with urlopen(link, timeout=30) as response:
+        payload = response.read(8 * 1024 * 1024)
+    assert 'sha256:' + hashlib.sha256(payload).hexdigest() == entry['update_hash']
+    signed = archive.parent / 'published.xpi'
+    signed.write_bytes(payload)
+    with ZipFile(signed) as xpi:
+        manifest = json.loads(xpi.read('manifest.json'))
+        assert manifest['version'] == version
+        assert manifest['browser_specific_settings']['gecko']['id'] == ADDON_ID
+        assert manifest['browser_specific_settings']['gecko']['update_url'] == UPDATE_URL
+    return signed
+
+
+def smoke(archive, port, published=None):
     session = ''
 
     def api(path, body=None, method=None):
@@ -51,6 +95,19 @@ def smoke(archive, port):
 
     assert wait_for(ready), 'Geckodriver did not start'
     options = {'args': ['-headless'], 'binary': shutil.which('firefox')}
+    if published:
+        # Use a separate, disposable Firefox profile with signature checks enabled.
+        signed_info = api('/session', {'capabilities': {'alwaysMatch': {
+            'browserName': 'firefox', 'moz:firefoxOptions': options}}})
+        session = '/session/' + signed_info['sessionId']
+        try:
+            installed = api('/moz/addon/install', {
+                'addon': base64.b64encode(published.read_bytes()).decode(), 'temporary': False})
+            assert installed == ADDON_ID
+            print('Firefox accepted the published XPI as a permanent installation.', flush=True)
+        finally:
+            api('', method='DELETE')
+            session = ''
     info = api('/session', {'capabilities': {'alwaysMatch': {
         'browserName': 'firefox', 'moz:firefoxOptions': options}}})
     session = '/session/' + info['sessionId']
@@ -58,12 +115,11 @@ def smoke(archive, port):
         version = info['capabilities']['browserVersion']
         addon = api('/moz/addon/install', {
             'addon': base64.b64encode(archive.read_bytes()).decode(), 'temporary': True})
-        assert addon == '{939343f5-73d2-48c8-8830-fe62142cf60e}'
+        assert addon == ADDON_ID
         print('Firefox', version, 'installed the unmodified temporary ZIP', flush=True)
         if os.environ.get('GITHUB_ACTIONS') == 'true':
             # Validate the same archive with Mozilla's unlisted extension rules.
             with tempfile.TemporaryDirectory() as folder:
-                from zipfile import ZipFile
                 with ZipFile(archive) as package:
                     package.extractall(folder)
                 check = subprocess.run(['npm', 'exec', '--yes', '--package=web-ext@10.10.0', '--',
@@ -136,7 +192,8 @@ if __name__ == '__main__':
         proc = subprocess.Popen(['geckodriver', '--port', str(port), '--log', 'error'],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            smoke(build(Path(work), firefox=True), port)
+            archive = build(Path(work), firefox=True)
+            smoke(archive, port, check_channel(archive))
         finally:
             proc.terminate()
             proc.wait(timeout=10)
