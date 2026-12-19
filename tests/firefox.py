@@ -57,6 +57,15 @@ def check_channel(archive):
             os.environ.get('GITHUB_REF') == 'refs/heads/main' and
             os.environ.get('GITHUB_REPOSITORY') == 'alex-manko-official/starflow'):
         return
+    # Check the precise URL used by Firefox, without a GitHub login. The CDN
+    # can still be serving the previous release just after a push. Never use
+    # a cached feed to select a package for this test.
+    with urlopen(UPDATE_URL, timeout=20) as response:
+        public_feed = json.load(response)
+    if public_feed == feed:
+        print('Anonymous Firefox update check matched the committed release and digest.', flush=True)
+    else:
+        print('::warning::Public update manifest differs from main. Check again after CDN propagation.', flush=True)
     with urlopen(link, timeout=30) as response:
         payload = response.read(8 * 1024 * 1024)
     assert 'sha256:' + hashlib.sha256(payload).hexdigest() == entry['update_hash']
