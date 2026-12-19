@@ -14,6 +14,10 @@ Starflow brings personalized recommendations to the center of [GitHub Home](http
 
 *The animation uses sample GitHub data from a Starflow test session.*
 
+## Phones and tablets · 1.6.3
+
+Larger touch targets, responsive filters and a separate settings tab make the feed easier to use on Android. Tap **README** to read within a card. Bookmarks and preferences stay on each device. If session storage is unavailable, the feed works without a token.
+
 ## Open beta · 1.6.2
 
 [Report a bug](https://github.com/alex-manko-official/starflow/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/alex-manko-official/starflow/issues/new?template=feature.yml) · [Send a patch](CONTRIBUTING.md#send-a-patch)
@@ -77,13 +81,22 @@ You need Chrome 120 or later and a signed-in GitHub account. The extension runs 
 
 ## Install in Firefox
 
-Use Firefox Desktop 140 or newer. The XPI is signed by Mozilla and stays installed after a restart. Starflow is distributed through GitHub Releases outside the Firefox Add-ons catalog.
+**Release status.** Version 1.6.3 has been submitted to Mozilla for desktop and Android. The listing may remain private during review. Until approval, [the signed 1.6.2 desktop release](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.xpi) is the current download. It does not target Android.
 
-1. Open **[Starflow-1.6.2.xpi](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.xpi)** in Firefox and confirm installation. If Firefox downloads the file, open `about:addons`, select **Extensions**, click the gear icon and choose **Install Add-on From File…**. Select the downloaded XPI.
-2. Allow access to GitHub and its API when prompted. Sign in to [GitHub Home](https://github.com/) and refresh the page.
-3. Keep automatic updates enabled in Firefox. The browser checks the [update manifest](https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json) for new signed releases. You can also use **Check for Updates** in `about:addons`.
+**Firefox Add-ons** · On Firefox Desktop 140+ or Firefox for Android 142+, open [Starflow in the Mozilla catalog](https://addons.mozilla.org/firefox/addon/starflow-github-discovery/) and choose **Add to Firefox** when the listing is available. This includes Android phones and tablets. Firefox for iPhone and iPad cannot install Firefox extensions.
 
-**Switching from the temporary ZIP?** Restart Firefox to unload the development build before installing the XPI. The [Firefox ZIP](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2-Firefox.zip) remains available for development via `about:debugging#/runtime/this-firefox` and **Load Temporary Add-on**. It expires on restart.
+**GitHub Releases** · Download the signed 1.6.3 XPI once available from [Releases](https://github.com/alex-manko-official/starflow/releases). Use the XPI for permanent installation. A development ZIP is only for temporary desktop testing.
+
+- **Desktop** · Open `about:addons`, choose **Extensions**, click the gear icon, then **Install Add-on From File…** and select the XPI.
+- **Android** · Save the XPI. In Firefox open **Settings → About Firefox**, tap the Firefox logo five times, then return to **Settings → Install Extension from File** and select the file. [Mozilla’s instructions](https://extensionworkshop.com/documentation/publish/install-self-distributed/)
+
+Allow access to GitHub and its API when prompted. Sign in to [GitHub Home](https://github.com/) in Firefox and refresh the page. If you have been testing the temporary ZIP, restart Firefox before installing the XPI.
+
+### How updates work
+
+A GitHub push runs tests. Release builds go through Mozilla signing. The catalog build uses Firefox automatic updates whether installed from Mozilla or from a mirror of that same XPI on GitHub. Users with automatic updates disabled can check manually in the browser.
+
+The earlier 1.6.2 desktop build checks the [GitHub update manifest](https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json). It can move to the catalog build once the signed release is mirrored. There is no need to uninstall it first. [Maintainer instructions](FIREFOX.md#how-to-ship-an-update)
 
 ## How recommendations work
 
