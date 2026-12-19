@@ -6,7 +6,7 @@
 
 Starflow brings personalized recommendations to the center of [GitHub Home](https://github.com/) in Chrome and Firefox. Preview a README, follow a trail of related tools and save the ones you want to try. Your regular dashboard is one click away.
 
-**[Download Starflow 1.6.1 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.1/Starflow-1.6.1.zip)** · **[Firefox test build](#install-in-firefox)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
+**[Download Starflow 1.6.2 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.zip)** · **[Firefox Desktop](#install-in-firefox)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
 ![Starflow on GitHub Home. Preview delta, use More like this to find Zellij, then bookmark it and open Saved.](demo.gif)
 
@@ -14,7 +14,7 @@ Starflow brings personalized recommendations to the center of [GitHub Home](http
 
 *The animation uses sample GitHub data from a Starflow test session.*
 
-## Open beta
+## Open beta · 1.6.2
 
 [Report a bug](https://github.com/alex-manko-official/starflow/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/alex-manko-official/starflow/issues/new?template=feature.yml) · [Send a patch](CONTRIBUTING.md#send-a-patch)
 
@@ -68,7 +68,7 @@ Suppose you like Rust command-line tools. A card for **delta** catches your eye 
 
 You need Chrome 120 or later and a signed-in GitHub account. The extension runs without a token, a separate account or a build step.
 
-1. Download **[Starflow-1.6.1.zip](https://github.com/alex-manko-official/starflow/releases/tag/v1.6.1)** from the release assets. Extract it to a folder you can keep in place.
+1. Download **[Starflow-1.6.2.zip](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.zip)**. Extract it to a folder you can keep in place.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Refresh [GitHub Home](https://github.com/). Open **For you**, then use the gear icon to check your username and add up to 12 topics. Try `rust, cli, terminal`.
@@ -77,12 +77,12 @@ You need Chrome 120 or later and a signed-in GitHub account. The extension runs 
 
 ## Install in Firefox
 
-Use Firefox Desktop 140 or newer. This is an unsigned development build for **temporary** installation.
+Use Firefox Desktop 140 or newer. The Firefox ZIP is for **temporary** installation. [GitHub Releases](https://github.com/alex-manko-official/starflow/releases/latest) is the source for browser packages. Only a Mozilla-signed XPI can stay installed after restart and use the [update channel](FIREFOX.md#unlisted-signing-and-update-checks).
 
-1. Download **[Starflow-1.6.1-Firefox.zip](https://github.com/alex-manko-official/starflow/releases/download/v1.6.1/Starflow-1.6.1-Firefox.zip)** and keep the ZIP intact.
+1. Download **[Starflow-1.6.2-Firefox.zip](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2-Firefox.zip)** and keep the ZIP intact.
 2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select the ZIP.
 3. Refresh [GitHub Home](https://github.com/) while signed in. If Firefox asks, allow access to GitHub and its API.
-4. Repeat step 2 after restarting Firefox. Stable installs require a signed build. Keep signature verification enabled.
+4. Repeat step 2 after restarting Firefox. Keep signature verification enabled.
 
 ## How recommendations work
 
