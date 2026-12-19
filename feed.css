@@ -70,6 +70,15 @@ h2,h3,p{margin:0}
 .language-dot{width:12px;height:12px;border:1px solid #1f232822;border-radius:50%}
 .foot{border-top:1px solid var(--line);margin:12px 0 -6px;padding:7px 0 0;gap:6px;flex-wrap:wrap;justify-content:space-between}
 .why{gap:6px;font-size:12px;line-height:18px;color:var(--muted);flex:1 1 190px;overflow-wrap:anywhere}
+button.why{justify-content:flex-start;white-space:normal;text-align:left;min-height:28px;border-radius:var(--radius)}
+button.why:hover,button.why[aria-expanded=true]{color:var(--link)}
+button.why:hover span{text-decoration:underline}
+button.why[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.explanation{margin-top:14px;padding:12px;background:var(--subtle);border:1px solid var(--border);border-radius:var(--radius);font-size:13px;overflow-wrap:anywhere}
+.explanation ul{padding-left:18px;margin:6px 0;color:var(--muted)}
+.explanation li+li{margin-top:4px}
+.explanation .tune{font-size:12px;white-space:normal}
+.tune svg{width:15px;height:15px}
 .actions{gap:2px;margin-left:auto}
 .actions .reaction{color:var(--muted);font-size:12px;font-weight:500;border-radius:var(--radius);padding:5px 8px;min-height:28px}
 .actions .reaction[aria-pressed=true]{color:var(--link);background:var(--highlight)}
@@ -247,7 +256,7 @@ h2,h3,p{margin:0}
 /* Large tap targets on phones and tablets, including landscape and split screen. */
 @media (any-pointer:coarse){
  .nav-btn,.control,.icon-btn,.saved,.primary,.secondary,.load-more,.field,.actions .reaction,
- .discover,.resume,.collapse,.skip,.toggle,.undo{min-height:44px}
+ button.why,.discover,.resume,.collapse,.skip,.toggle,.undo{min-height:44px}
  .icon-btn{width:44px;flex-shrink:0}
  .field{font-size:16px;min-width:0}
  .interest{min-height:40px}

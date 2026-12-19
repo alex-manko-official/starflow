@@ -7,7 +7,8 @@ function fill(s){
    $('tokenForm').hidden=true;
    $('tokenState').textContent='Session storage is unavailable. Using the public API without a token.';
  }
- $('exploration').checked=s.settings.exploration!==false;$('following').checked=!!s.settings.following;$('readingTime').checked=s.settings.readingTime!==false;$('username').value=s.settings.username;$('topics').value=s.settings.topics.join(', ');$('collaborative').checked=s.settings.collaborative;$('visits').checked=s.settings.visits;if(s.canStoreToken!==false&&'hasToken'in s)$('tokenState').textContent=s.hasToken?'Your token is active until your browser restarts.':'Using the public API without a token.';}
+ $('variety').value=s.settings.variety||'balanced';
+ $('following').checked=!!s.settings.following;$('readingTime').checked=s.settings.readingTime!==false;$('username').value=s.settings.username;$('topics').value=s.settings.topics.join(', ');$('collaborative').checked=s.settings.collaborative;$('visits').checked=s.settings.visits;if(s.canStoreToken!==false&&'hasToken'in s)$('tokenState').textContent=s.hasToken?'Your token is active until your browser restarts.':'Using the public API without a token.';}
 async function run(button,fn){button.disabled=true;$('status').textContent='';try{await fn();}catch(e){$('status').textContent=e.message;}finally{button.disabled=false;}}
 request('options').then(fill).catch(e=>$('status').textContent=e.message);
 $('profile').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{
@@ -17,7 +18,7 @@ $('profile').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,as
    const consent=await ext.permissions.request(permission);
    if(!consent){$('visits').checked=false;throw new Error('Permission declined. Visits remain off.');}
  }
- fill(await request('settings',{settings:{exploration:$('exploration').checked,following:$('following').checked,readingTime:$('readingTime').checked,username:$('username').value,topics:$('topics').value,collaborative:$('collaborative').checked,visits:$('visits').checked}}));
+ fill(await request('settings',{settings:{variety:$('variety').value,following:$('following').checked,readingTime:$('readingTime').checked,username:$('username').value,topics:$('topics').value,collaborative:$('collaborative').checked,visits:$('visits').checked}}));
  if(firefox&&!$('visits').checked&&(await ext.permissions.getAll()).data_collection?.includes('browsingActivity')){
    await ext.permissions.remove(permission);
  }

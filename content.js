@@ -20,6 +20,7 @@ const icons={
  like:'<path d="M7 10v10H3V10zm3 10h7a2 2 0 0 0 2-1.6l1-6a2 2 0 0 0-2-2.4h-5l1-5a2 2 0 0 0-4-1l-3 6"/>',
  bookmark:'<path d="M6 4h12v17l-6-4-6 4z"/>',
  hide:'<path d="M5 12h14"/><circle cx="12" cy="12" r="9"/>',
+ chevron:'<path d="m6 9 6 6 6-6"/>',
  spark:'<path d="m12 2 2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z"/>',
  external:'<path d="M13 5h6v6M19 5l-9 9M19 13v6H5V5h6"/>',
  };
@@ -41,7 +42,7 @@ function since(value){let d=Math.max(0,Math.floor((Date.now()-Date.parse(value))
 let nativeFeed=null, wasHidden=false, view='for-you', mode='for-you', language='';
 let initialized=false, stats=null, epoch=0, generation=0, inflight=false, hasMore=false, pendingForce=false;
 let seen=new Set(), settingsOpen=false, profileInput,topicInput,followCheck,collabCheck,visitCheck,positionCheck,readingCheck,settingsDialog;
-let recent=[],exploreCheck,preparedFor=null,checkingScroll=false;
+let recent=[],varietySelect,preparedFor=null,checkingScroll=false;
 function signal(repo,action,enabled=true){
  const key=repo.full_name.toLowerCase(),now=Date.now();
  reading=reading.filter(x=>x.repo.full_name.toLowerCase()!==key);
@@ -165,7 +166,7 @@ function sampleReading(){
  const area=feed.getBoundingClientRect(),x=area.left+area.width/2,y=window.innerHeight*.46;
  const hit=document.elementFromPoint(x,y)===root?shadow.elementFromPoint(x,y):null;
  const article=hit?.closest('.repo-card');
- clock.sample(now,article&&StarflowAttention.centered(article.getBoundingClientRect(),window.innerHeight)?article:null);
+ clock.sample(now,article&&!article.querySelector?.('.explanation:not([hidden])')&&StarflowAttention.centered(article.getBoundingClientRect(),window.innerHeight)?article:null);
 }
 function navigateReading(e){
  if(!e.isTrusted||!readingAllowed()||e.ctrlKey||e.altKey||e.metaKey)return;
@@ -248,15 +249,20 @@ function buildSettings(){
    });
    v.wrap.title='To enable visits, grant Firefox permission in advanced settings, save and reload GitHub Home.';
  }
- const explore=toggle('Explore nearby topics','Include up to two related discoveries per 12 cards in For you, based on topics shared across projects.');exploreCheck=explore.input;
+ varietySelect=el('select','field variety');
+ varietySelect.setAttribute('aria-label','Feed variety');
+ for(const [value,name] of [['focused','Focused'],['balanced','Balanced'],['curious','Curious']]){
+   setOption(varietySelect,value,name);
+ }
+ const variety=field('Feed variety',varietySelect,'Focused sticks to direct matches. Balanced adds up to 2 related topics per 12 cards. Curious spreads the mix further with up to 3.');
  const follows=toggle('People you follow','Include recent public stars from up to three accounts you follow each day.');followCheck=follows.input;
  const position=toggle('Continue on return','Remember the last project or README you opened in For you for up to seven days.');positionCheck=position.input;
  const timing=toggle('Active reading time','Lightly favor projects like those you pause to read in For you. Hints stay in this tab for up to 15 minutes.');readingCheck=timing.input;
  const err=el('p','error');err.hidden=true;
  const save=btn('primary full','Save and refresh','refresh');save.type='submit';
- form.append(top,profile,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),explore.wrap,c.wrap,follows.wrap,v.wrap,position.wrap,timing.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
+ form.append(top,profile,desc,field('GitHub username',profileInput,'Uses public stars and repositories. Switching usernames clears your saved projects and feedback.'),field('Topics',topicInput,'Enter up to 12 GitHub topics in English, separated by commas.'),variety,c.wrap,follows.wrap,v.wrap,position.wrap,timing.wrap,el('div','side-rule'),btn('secondary full','API token and advanced settings','external',()=>call('openOptions').catch(e=>showToast(e.message))),err,save);
  form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;err.hidden=true;
-   try{stats=await call('settings',{settings:{username:profileInput.value.trim(),topics:topicInput.value,welcome:false,exploration:exploreCheck.checked,following:followCheck.checked,collaborative:collabCheck.checked,visits:visitCheck.checked,rememberPosition:positionCheck.checked,readingTime:readingCheck.checked}});recent=[];reading=[];welcome.replaceChildren();resumeBar.hidden=true;renderStats();toggleSettings(false);reload();}catch(e){err.textContent=e.message;err.hidden=false;}finally{save.disabled=false;}
+   try{stats=await call('settings',{settings:{username:profileInput.value.trim(),topics:topicInput.value,welcome:false,variety:varietySelect.value,following:followCheck.checked,collaborative:collabCheck.checked,visits:visitCheck.checked,rememberPosition:positionCheck.checked,readingTime:readingCheck.checked}});recent=[];reading=[];welcome.replaceChildren();resumeBar.hidden=true;renderStats();toggleSettings(false);reload();}catch(e){err.textContent=e.message;err.hidden=false;}finally{save.disabled=false;}
  });
  settingsDialog.id='feed-settings';settingsDialog.append(form);panel.append(settingsDialog);
 }
@@ -269,7 +275,7 @@ function toggleSettings(value){
    const s=stats?.settings||{};
    profileInput.value=s.username||'';
    topicInput.value=(s.topics||[]).join(', ');
-   exploreCheck.checked=s.exploration!==false;
+   varietySelect.value=s.variety||'balanced';
    followCheck.checked=!!s.following;
    collabCheck.checked=s.collaborative!==false;
    visitCheck.checked=!!s.visits;
@@ -431,6 +437,44 @@ function renderReadme(container,html,repo){
  container.replaceChildren(body);
 }
 
+let explanationId=0;
+function addExplanation(item,foot){
+ const summary=item.reasons?.[0]||'Recommended for you';
+ if(!item.explanation?.length){
+   foot.append(append(el('span','why'),icon('spark',14),el('span','',summary)));
+   return null;
+ }
+ const why=btn('why','','spark');
+ why.append(el('span','',summary),icon('chevron',14));
+ why.setAttribute('aria-label','Why this recommendation? '+summary);
+ const details=el('div','explanation');
+ details.hidden=true;
+ details.id='starflow-why-'+(++explanationId);
+ why.setAttribute('aria-controls',details.id);
+ why.setAttribute('aria-expanded','false');
+ const list=el('ul');
+ for(const line of item.explanation)list.append(el('li','',line));
+ const tune=btn('discover tune','Adjust feed settings','settings',()=>{
+   toggleSettings(true);
+   varietySelect.focus();
+   varietySelect.scrollIntoView({block:'center'});
+ });
+ details.append(el('strong','','Why this recommendation?'),list,tune);
+ function toggle(open){
+   clearLook();
+   details.hidden=!open;
+   why.setAttribute('aria-expanded',String(open));
+ }
+ why.addEventListener('click',()=>toggle(details.hidden));
+ const escape=e=>{
+   if(e.key==='Escape'&&!details.hidden){
+     e.stopPropagation();toggle(false);why.focus({preventScroll:true});
+   }
+ };
+ why.addEventListener('keydown',escape);details.addEventListener('keydown',escape);
+ foot.append(why);
+ return details;
+}
 function card(item){
  const r=item.repo,id=r.full_name.toLowerCase(),f=item.feedback||{};
  const article=el('article','repo-card');if(item.discovery)article.dataset.discovery='true';article.dataset.repo=id;cardRepos.set(article,r);
@@ -467,8 +511,7 @@ function card(item){
  const updated=r.pushed_at||r.updated_at;
  if(updated)metrics.append(el('span','metric','Updated '+since(updated)));
  const foot=el('div','foot'), actions=el('div','actions');
- const why=append(el('span','why'),icon('spark',14),el('span','',item.reasons?.[0]||'Recommended for you'));
- why.title=(item.reasons||[]).join(' · ');
+ const explanation=addExplanation(item,foot);
  function reaction(action,text,ic){
    const button=btn('reaction '+action,'',ic);
    const label=el('span');button.append(label);
@@ -510,7 +553,7 @@ function card(item){
  }
  head.append(reaction('saved','Save','bookmark'));
  actions.append(reaction('liked','Interested','like'),reaction('hidden','Hide','hide'));
- foot.append(why,actions);
+ foot.append(actions);
  article.append(head,desc);if(topics.childNodes.length)article.append(topics);
  const preview=el('div','preview');preview.hidden=true;
  const excerpt=el('div','excerpt'),full=el('a','full-readme','Read on GitHub ↗');
@@ -560,7 +603,9 @@ function card(item){
    discover.append(more);
  }
  metrics.append(discover);
- article.append(metrics,preview,foot);return article;
+ article.append(metrics,preview,foot);
+ if(explanation)article.append(explanation);
+ return article;
 }
 function loading(){
  const label=append(el('span','loading'),el('span','spinner'),'Finding repositories…');

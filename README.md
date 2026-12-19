@@ -14,6 +14,20 @@ Starflow brings personalized recommendations to the center of [GitHub Home](http
 
 *The animation uses sample GitHub data from a Starflow test session.*
 
+## Tune your feed · development preview
+
+On this branch, select the explanation under a recommendation to see **Why this recommendation?**. It shows the signals behind that card, such as a topic you chose, a match with your stars or a connection between two topics. Select **Adjust feed settings** to change the mix. Press **Escape** to close the explanation.
+
+| Feed variety | What changes in For you |
+| --- | --- |
+| Focused | Direct matches only. No slots for new topics. |
+| Balanced (default) | Up to two related discoveries per 12 cards. |
+| Curious | Up to three related discoveries per 12 cards, with a stronger preference for different topics among close matches. |
+
+Choose a mode in **Feed settings** or extension options. If you previously turned off **Explore nearby topics**, Starflow starts in Focused. Chosen topics take priority in searches and get a bounded boost so they still count in a large collection of stars. Repeated topic tags count once. Hidden projects stay excluded and language filters always apply.
+
+The release downloads below point to stable builds. To try the preview in Chrome, download this branch, extract it, then use **Load unpacked** on the folder containing `manifest.json`. See [Contributing](CONTRIBUTING.md) for temporary Firefox installs.
+
 ## Phones and tablets · 1.6.3
 
 Larger touch targets, responsive filters and a separate settings tab make the feed easier to use on Android. Tap **README** to read within a card. Bookmarks and preferences stay on each device. If session storage is unavailable, the feed works without a token.
@@ -34,9 +48,9 @@ The extension reconstructs supported elements and excludes active content. Image
 
 ## Intelligence Update · 1.6.0
 
-A terminal project can lead you to a shell profiler in a language you have never tried. Look for an **Explore … via …** explanation under the card. Turn off **Explore nearby topics** in Feed settings to stick to direct matches.
+A terminal project can lead you to a shell profiler in a language you have never tried. Look for an **Explore … via …** explanation under the card. Choose **Focused** in Feed settings to stick to direct matches.
 
-- **Interest graph.** Starflow looks for topics that occur together across projects from at least two owners. The graph lives in memory. Up to two slots in a full 12-card batch can explore related topics. They keep the same language, activity, privacy and exclusion filters. An expansion search may send a related topic to GitHub.
+- **Interest graph.** Starflow looks for topics that occur together across projects from at least two owners. The graph lives in memory. In Balanced mode, up to two slots in a full 12-card batch can explore related topics. They keep the same language, activity, privacy and exclusion filters. An expansion search may send a related topic to GitHub.
 - **Two time scales.** Stars, your projects, selected topics, saves and explicit feedback shape long-term preferences. Opening or visiting a project fades on a seven-day scale and stops contributing after 30 days. Reading hints stay temporary. Reopening a saved project does not renew the save’s original weight.
 - **Hidden gems.** Small projects get extra credit for recent pushes, early star growth, fork activity and youth. This is a ranking heuristic. It cannot predict which project will become popular.
 - **Smoother scrolling.** While you approach the next page, Starflow can rank cached candidates ahead of time. This uses no additional API calls. The worker keeps one provisional page for up to 20 seconds and checks the context again on delivery. Reduced motion is respected.

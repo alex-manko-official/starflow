@@ -8,10 +8,13 @@ async function visitsGranted(){
   catch{return false;}
 }
 const E=RepoEngine, DAY=864e5, HOUR=36e5, API='https://api.github.com';
-const DEFAULT={username:'',topics:[],exploration:true,following:false,collaborative:true,visits:false,rememberPosition:true,readingTime:true};
+const DEFAULT={username:'',topics:[],variety:'balanced',following:false,collaborative:true,visits:false,rememberPosition:true,readingTime:true};
 const fresh=()=>({version:1,welcome:true,followPool:{},followTime:0,weekly:null,settings:{...DEFAULT},feedHistory:[],lastDiscovery:0,feedback:{},profile:{stars:[],own:[],time:0},pool:{},queries:{},collabTime:0,needsExpand:true,seenVisits:{},notices:[],rate:{},sourceLanguage:'en'});
 let data, queue=Promise.resolve();
 const get=async()=>{if(!data){let stored=(await ext.storage.local.get('rcState')).rcState;data=stored?.version===1?{...fresh(),welcome:false,...stored,settings:{...DEFAULT,...stored.settings}}:fresh();
+    // Honor the previous opt-out when upgrading an existing browser profile.
+    data.settings.variety=E.variety(data.settings.variety,data.settings.exploration);
+    delete data.settings.exploration;
     // Refresh cached source labels once after upgrading from the previous language.
     if(stored?.version===1 && stored.sourceLanguage!=='en'){
       data.pool={};data.queries={};data.notices=[];data.collabTime=0;data.needsExpand=true;
@@ -100,7 +103,8 @@ function restore(msg){
   const items=pos.keys.flatMap(k=>{
     const repo=knownRepo(k);
     if(!repo||excluded.has(k))return [];
-    return [{repo,reasons:['From your previous visit'],feedback:feedbackView(k)}];
+    return [{repo,reasons:['From your previous visit'],
+      explanation:['You resumed a previous feed on this device. The original order is preserved.'],feedback:feedbackView(k)}];
   });
   return {mode:pos.mode,language:pos.language,items};
 }
@@ -116,7 +120,10 @@ async function similar(msg,r){
     await expand(p,mode,language,1);rows=draw();
   }
   if(rows.length)data.feedHistory=[{time:Date.now(),first:false,mode,language,keys:rows.map(x=>E.key(x.repo))},...data.feedHistory].slice(0,20);
-  return {items:rows.map(x=>({repo:x.repo,reasons:['Similar to '+r.full_name],feedback:feedbackView(E.key(x.repo))}))};
+  return {items:rows.map(x=>({repo:x.repo,reasons:['Similar to '+r.full_name],
+    explanation:['You asked for more projects like '+r.full_name+'.',x.components.topical>0?
+      'Shared topics · '+x.repo.topics.filter(t=>r.topics.includes(t)).slice(0,3).join(', '):
+      'The project names, descriptions or topics contain similar terms.'],feedback:feedbackView(E.key(x.repo))}))};
 }
 function resetProfile({clearFeedback=true}={}){
   data.profile={stars:[],own:[],time:0};data.pool={};data.queries={};data.collabTime=0;data.needsExpand=true;data.seenVisits={};data.notices=[];
@@ -170,13 +177,14 @@ function searchSpecs(p,mode,language){
     add(base+range+lang,'updated','Active small projects');
     return specs;
   }
-  if(mode==='for-you'&&data.settings.exploration&&p.topTopics.length){
+  if(mode==='for-you'&&data.settings.variety!=='focused'&&p.topTopics.length){
     const graph=E.interestGraph(p,Object.values(data.pool));
     const [adjacent]=[...graph.values()].sort((a,b)=>b.weight-a.weight);
     if(adjacent)add(base+' topic:'+adjacent.topic+' stars:>10 pushed:>'+date(60)+lang,'stars','Adjacent topics');
   }
   let special=mode==='new'?' created:>'+date(365)+' stars:>4':' stars:>20';
-  for(const t of p.topTopics.slice(0,5))add(base+' topic:'+t+special+active+lang,'stars','Topic '+t);
+  const topicCount=mode==='for-you'?Math.max(5,data.settings.topics.length):5;
+  for(const t of p.topTopics.slice(0,topicCount))add(base+' topic:'+t+special+active+lang,'stars','Topic '+t);
   if(!language)for(const l of p.topLanguages.slice(0,3))add(base+' language:'+JSON.stringify(l)+special+active,'stars','Language '+l);
   add(base+special+active+lang,'stars','Active projects');
   if(mode==='for-you')add(base+' created:>'+date(180)+' stars:>15'+active+lang,'stars','New projects');
@@ -191,7 +199,8 @@ async function expand(p,mode,language,maxPages){
     const choices=specs.map(s=>({...s,k:s.q+'|'+s.sort})).filter(s=>!data.queries[s.k]?.done);
     if(!choices.length)break;
     // Rotate tied searches within a source type, preserving topic priority.
-    const priority=s=>s.source==='Adjacent topics'||s.source==='Early traction'?-1:s.source.startsWith('Topic ')?0:s.source.startsWith('Language ')?1:2;
+    const priority=s=>mode==='for-you'&&s.source.startsWith('Topic ')&&data.settings.topics.includes(s.source.slice(6))?-2:
+      s.source==='Adjacent topics'||s.source==='Early traction'?-1:s.source.startsWith('Topic ')?0:s.source.startsWith('Language ')?1:2;
     for(const choice of choices)choice.tie=Math.random();
     choices.sort((a,b)=>(data.queries[a.k]?.page||0)-(data.queries[b.k]?.page||0)
       ||priority(a)-priority(b)||a.tie-b.tie);
@@ -260,7 +269,7 @@ function cachedFeed(){
   cleanup();
   const pool=candidates();
   if(!pool.length)return [];
-  const rows=E.rank(pool.slice(-180),recommendationProfile(),{mode:'for-you',limit:12,history:data.feedHistory,exploration:data.settings.exploration,requireMatch:true});
+  const rows=E.rank(pool.slice(-180),recommendationProfile(),{mode:'for-you',limit:12,history:data.feedHistory,variety:data.settings.variety,requireMatch:true});
   rememberBatch(rows,true,'for-you','');
   return cards(rows);
 }
@@ -268,7 +277,8 @@ function weeklyFeed(p,language){
   const rows=[];
   for(const k of data.weekly.keys){
     const repo=knownRepo(k);
-    if(repo&&!p.excluded.has(k)&&(!language||repo.language===language))rows.push({repo,reasons:['Your weekly pick']});
+    if(repo&&!p.excluded.has(k)&&(!language||repo.language===language))rows.push({repo,reasons:['Your weekly pick'],
+      explanation:['Selected from your For you feed when you first opened Weekly picks this week.','The list refreshes on Monday at 00:00 UTC.']});
   }
   return {items:cards(rows),hasMore:false,stats:stats()};
 }
@@ -295,7 +305,7 @@ function contextKey(msg){
 }
 function rankOptions(msg,mode,language,exclude,now,limit){
   return {mode,language,exclude,limit,history:data.feedHistory,session:msg.session,
-    exploration:data.settings.exploration,reading:data.settings.readingTime?msg.reading:[],requireMatch:true,now};
+    variety:data.settings.variety,reading:data.settings.readingTime?msg.reading:[],requireMatch:true,now};
 }
 function prepare(msg){
   if(!['for-you','small','new','trending'].includes(msg.mode)||!Array.isArray(msg.exclude)||
@@ -402,8 +412,9 @@ async function handle(msg,sender){
       const next=msg.settings||{},u=username(next.username??data.settings.username);
       if(next.username?.trim()&&!u)throw new Error('Enter a valid GitHub username.');
       if(u!==data.settings.username){resetProfile();data.settings.username=u;if(fromOptions)delete data.account;}
-      if(typeof next.exploration==='boolean'&&next.exploration!==data.settings.exploration){
-        data.settings.exploration=next.exploration;data.weekly=null;data.needsExpand=true;
+      const variety=typeof next.exploration==='boolean'?E.variety(undefined,next.exploration):next.variety;
+      if(typeof variety==='string'&&E.variety(variety)===variety&&variety!==data.settings.variety){
+        data.settings.variety=variety;data.weekly=null;data.needsExpand=true;
       }
       if(next.welcome===false)data.welcome=false;
       if(typeof next.following==='boolean'&&next.following!==data.settings.following){

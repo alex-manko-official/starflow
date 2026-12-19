@@ -18,7 +18,14 @@
       <label>GitHub username<input id="username" autocomplete="off" maxlength="39" placeholder="octocat"></label>
       <p>Changing your username clears saved repositories and feedback on this device.</p>
       <label>Topics<input id="topics" maxlength="240" placeholder="rust, cli, machine-learning"></label>
-      <label class="check"><input id="exploration" type="checkbox"> Explore nearby topics in For you</label>
+      <label>Feed variety
+        <select id="variety" aria-describedby="variety-help">
+          <option value="focused">Focused</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="curious">Curious</option>
+        </select>
+      </label>
+      <p id="variety-help">Focused sticks to direct matches. Balanced adds up to 2 related topics per 12 cards in For you. Curious favors more variety and allows up to 3 related topics. Language filters always apply.</p>
       <label class="check"><input id="following" type="checkbox"> Include public stars from people I follow</label>
       <label class="check"><input id="collaborative" type="checkbox"> Use public stars from people who share my interests</label>
       <label class="check"><input id="visits" type="checkbox"> Personalize my feed using visits to public GitHub repositories</label>

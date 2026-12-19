@@ -12,7 +12,7 @@ function normalize(r) {
   if(!r || !/^[\w.-]+\/[\w.-]+$/.test(r.full_name||'')) return null;
   const full_name=string(r.full_name,220);
   return {id: String(r.id||full_name),full_name,description:string(r.description,700),
-    language:string(r.language,60),topics:Array.isArray(r.topics)?r.topics.filter(x=>typeof x==='string').slice(0,30).map(x=>x.toLowerCase().slice(0,60)):[],
+    language:string(r.language,60),topics:Array.isArray(r.topics)?[...new Set(r.topics.filter(x=>typeof x==='string').slice(0,30).map(x=>x.toLowerCase().slice(0,60)))]:[],
     stargazers_count:count(r.stargazers_count),forks_count:count(r.forks_count),
     created_at:string(r.created_at,40),pushed_at:string(r.pushed_at,40),updated_at:string(r.updated_at,40),
     license:string(r.license?.spdx_id||r.license,50),archived:!!r.archived,disabled:!!r.disabled,fork:!!r.fork,private:!!r.private,
@@ -41,13 +41,66 @@ function feedbackWeight(rec,now=Date.now()){
   return stable*Math.exp(-days(rec.preferenceTime)/180)+(elapsed<30?recent*Math.exp(-elapsed/7):0);
 }
 function profile(seeds,own,feedback={},topics=[],now=Date.now()){
-  const docs=[],langs=new Map(),tags=new Map(),excluded=new Set();
-  function add(r,w){if(!r||!w)return;docs.push({r,w});if(r.language)langs.set(r.language,(langs.get(r.language)||0)+w);for(const t of r.topics)tags.set(t,(tags.get(t)||0)+w);}
-  for(const r of seeds){excluded.add(key(r));add(r,r.starred_at?0.45+1.25*Math.exp(-age(r.starred_at,now)/365):1);}
-  for(const r of own){excluded.add(key(r));add(r,1.1);}
-  for(const rec of Object.values(feedback)){if(rec?.repo){add(rec.repo,feedbackWeight(rec,now));if(rec.hidden)excluded.add(key(rec.repo));}}
-  for(const t of topics){const pseudo=normalize({full_name:'interests/'+t,topics:[t],description:t});if(pseudo)add(pseudo,4);}
-  return {docs,langs,tags,excluded,topLanguages:top(langs,5).map(x=>x[0]),topTopics:top(tags,8).map(x=>x[0]),signalCount:seeds.length+own.length+Object.keys(feedback).length+topics.length};
+  const docs=[],langs=new Map(),tags=new Map(),excluded=new Set(),evidence=new Map();
+  function add(r,w,source,sourceWeight=w){
+    if(!r||!w||r.private)return;
+    docs.push({r,w});
+    if(r.language)langs.set(r.language,(langs.get(r.language)||0)+w);
+    for(const t of new Set(r.topics)){
+      tags.set(t,(tags.get(t)||0)+w);
+      if(w<0)continue;
+      // Keep aggregate evidence on the worker. Never send a user's seed list to the page.
+      if(!evidence.has(t))evidence.set(t,{stars:0,own:0,selected:0,liked:0,saved:0,activity:0});
+      evidence.get(t)[source]+=sourceWeight;
+      evidence.get(t).activity+=w-sourceWeight;
+    }
+  }
+  for(const r of seeds){
+    excluded.add(key(r));
+    add(r,r.starred_at?0.45+1.25*Math.exp(-age(r.starred_at,now)/365):1,'stars');
+  }
+  for(const r of own){excluded.add(key(r));add(r,1.1,'own');}
+  for(const rec of Object.values(feedback)){
+    if(!rec?.repo)continue;
+    const weight=feedbackWeight(rec,now);
+    const stable=rec.liked||rec.saved?feedbackWeight({...rec,opened:false,visited:false},now):0;
+    add(rec.repo,weight,rec.liked?'liked':rec.saved?'saved':'activity',stable);
+    if(rec.hidden)excluded.add(key(rec.repo));
+  }
+  for(const t of new Set(topics)){
+    const pseudo=normalize({full_name:'interests/'+t,topics:[t],description:t});
+    if(pseudo)add(pseudo,4,'selected');
+  }
+  // Manually chosen topics must still be searchable with hundreds of public stars.
+  const selected=topics.filter(t=>tags.get(t)>0);
+  const topTopics=[...new Set([...selected,...top(tags,8).map(x=>x[0])])].slice(0,Math.max(8,selected.length));
+  return {docs,langs,tags,excluded,evidence,topLanguages:top(langs,5).map(x=>x[0]),topTopics,
+    signalCount:seeds.length+own.length+Object.keys(feedback).length+topics.length};
+}
+const mixes={
+  focused:{slots:[],similarity:.12,repeat:0},
+  balanced:{slots:[4,10],similarity:.18,repeat:.009},
+  curious:{slots:[3,7,10],similarity:.24,repeat:.032}
+};
+function variety(value,exploration=true){
+  return exploration===false?'focused':Object.hasOwn(mixes,value)?value:'balanced';
+}
+// A bounded preference for deliberate choices. A negative net topic has no
+// positive affinity, and passive opens cannot create explicit preferences.
+function topicSignal(t,p,peak){
+  const total=p.tags.get(t),e=p.evidence.get(t);
+  const stable=e.selected+e.liked+e.saved;
+  const deliberate=clamp(Math.min(total,stable)/4);
+  const strength=Math.log1p(total)/Math.log1p(peak);
+  return {topic:t,score:Math.max(strength,deliberate),deliberate};
+}
+function explainTopic(t,p){
+  const evidence=p.evidence.get(t);
+  if(evidence.selected)return 'You chose “'+t+'” in Feed settings.';
+  const source=['liked','saved','stars','own','activity'].sort((a,b)=>evidence[b]-evidence[a])[0];
+  const where={liked:'projects you marked Interested',saved:'your saved projects',
+    stars:'your GitHub stars',own:'your own projects',activity:'projects you recently opened or visited'};
+  return 'The topic “'+t+'” also appears in '+where[source]+'.';
 }
 // History is local to the recommendation feed, independent of browser visits.
 // Only keep a short, bounded window of delivered batches, newest first.
@@ -69,7 +122,7 @@ function selectionMemory(history,now){
 }
 // Draw from a narrow range of near-equal fits. Popularity and novelty cannot
 // promote an unrelated repository past a strong match.
-function pick(scored,owners,shown,priorPage,previousLead,random){
+function pick(scored,owners,shown,priorPage,previousLead,random,mix,coverage){
   let bestFit=-Infinity;
   for(const c of scored)bestFit=Math.max(bestFit,c.fit);
   const close=scored.filter(c=>c.fit>=bestFit-.12);
@@ -90,7 +143,8 @@ function pick(scored,owners,shown,priorPage,previousLead,random){
   const weights=choices.map(c=>{
     const cost=shown.get(key(c.repo))?.cost||0;
     const owner=owners.get(c.repo.owner.toLowerCase())||0;
-    return .82*c.score-.18*c.maxSim-.075*owner-cost;
+    const repeats=c.primaryTopic?Math.min(3,coverage.get(c.primaryTopic)||0):0;
+    return .82*c.score-mix.similarity*c.maxSim-.075*owner-cost-mix.repeat*repeats;
   });
   const peak=Math.max(...weights);
   // A softmax over the diversified shortlist makes high scores more likely,
@@ -142,7 +196,7 @@ function interestGraph(p,candidates){
       }
     }
   }
-  const neighbors=new Map(),peak=p.tags.get(p.topTopics[0])||1;
+  const neighbors=new Map(),peak=Math.max(1,...p.tags.values());
   for(const [a,links] of edges)for(const [b,edge] of links){
     if(!edge.multiple)continue;
     const support=edge.count/Math.sqrt(freq.get(a)*freq.get(b));
@@ -175,7 +229,9 @@ function recommend(candidates,p,options={}){
     if(!unique.has(k))unique.set(k,{repo:r,co:clamp(Math.max(c.co||0,c.followed?.48:0)),followed:!!c.followed,trend,sources:c.sources||[]});
   }
   const pool=[...unique.values()];
-  const explore=mode==='for-you'&&!options.relatedTo&&options.exploration!==false&&limit>=6;
+  const personal=mode==='for-you'&&!options.relatedTo;
+  const mix=personal?mixes[variety(options.variety,options.exploration)]:{...mixes.balanced,slots:[],repeat:0};
+  const explore=mix.slots.length>0&&limit>=6;
   const graph=explore?interestGraph(p,pool):new Map();
   const df=new Map();let n=0;
   const vectors=new Map();
@@ -221,11 +277,14 @@ function recommend(candidates,p,options={}){
     const attention=direct<0?0:clamp(reading.reduce((sum,x)=>sum+x.w*dot(body,x.v),0),0,.24);
     const intent=clamp(direct+attention,-1,1);
     const semantic=Math.max(0,dot(v,centroid));
-    const matched=r.topics.filter(t=>(p.tags.get(t)||0)>0).sort((a,b)=>p.tags.get(b)-p.tags.get(a));
-    const topical=clamp(matched.slice(0,3).reduce((s,t)=>s+(p.tags.get(t)||0)/tagMax,0)/1.7);
+    const signals=[...new Set(r.topics)].filter(t=>p.tags.get(t)>0)
+      .map(t=>topicSignal(t,p,tagMax)).sort((a,b)=>b.score-a.score||b.deliberate-a.deliberate);
+    const matched=signals.slice(0,3).map(s=>s.topic);
+    const topical=clamp(signals.slice(0,3).reduce((sum,s)=>sum+s.score,0)/1.7);
+    const deliberate=signals.reduce((best,s)=>Math.max(best,s.deliberate),0);
     const language=clamp((p.langs.get(r.language)||0)/langMax);
     const neighbor=explore&&!matched.length?r.topics.map(t=>graph.get(t)).filter(Boolean).sort((a,b)=>b.weight-a.weight)[0]:null;
-    const relevance=clamp(.62*semantic+.23*topical+.15*language);
+    const relevance=clamp(.62*semantic+.23*topical+.15*language+.14*deliberate);
     const active=Math.exp(-age(r.pushed_at||r.updated_at,now)/180);
     const popularity=clamp(Math.log1p(r.stargazers_count)/Math.log(20001));
     const freshness=Math.exp(-age(r.created_at,now)/365);
@@ -250,13 +309,14 @@ function recommend(candidates,p,options={}){
     if(direct>.28)reasons.push('Based on your recent picks');
     else if(attention>.10)reasons.push('Similar to projects you paused on');
     if(matched.length)reasons.push('Matches your topics · '+matched.slice(0,2).join(', '));
-    if(language>.25&&r.language)reasons.push('Matches your language · '+r.language);
-    if(!c.followed&&c.co>0.08)reasons.push('Starred by people who share your interests');
-    if(!matched.length&&semantic>.22)reasons.push('Similar project description');
+    if(options.language)reasons.push('Filtered by language · '+r.language);
+    else if(language>0&&r.language)reasons.push('Matches your language · '+r.language);
+    if(!c.followed&&c.co>=.08)reasons.push('Starred by people who share your interests');
+    if(!matched.length&&semantic>=.14)reasons.push('Similar project metadata');
     if(active>.75)reasons.push('Active development');
     if(freshness>.55)reasons.push('Recently created');
-    if(!reasons.length)reasons.push(weightSum?'Explore a new interest':'Popular project');
-    return {...c,v,adjacent,score,baseScore:score,boost,fit,components:{gem,intent,attention,related,relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons:reasons.slice(0,3)};
+    if(!reasons.length)reasons.push(weightSum?'Explore a new interest':'Discover a public project');
+    return {...c,v,adjacent,primaryTopic:matched[0],matched,score,baseScore:score,boost,fit,components:{deliberate,gem,intent,attention,related,relevance,semantic,topical,language,collaborative:c.co,active,popularity,freshness,penalty},reasons};
   });
   const shown=selectionMemory(history,now);
   const previous=history.find(h=>h.first&&h.mode===mode&&h.language===(options.language||''));
@@ -269,15 +329,15 @@ function recommend(candidates,p,options={}){
     const x=c.components;
     return options.language||x.topical>0||x.language>0||x.semantic>=.14||x.collaborative>=.08;
   }):evaluated;
-  // Keep the main ranking gate intact. Only the fifth and eleventh slots
-  // may use a graph link in place of a direct profile match.
-  const slots=[4,10].filter(i=>explore&&i<limit);
+  // Reserve only bounded slots for confirmed graph links. Fall back to
+  // ordinary recommendations when a slot has no eligible discovery.
+  const slots=mix.slots.filter(i=>explore&&i<limit);
   const extras=evaluated.filter(c=>c.adjacent&&!shown.has(key(c.repo)));
   const regular=new Set(scored);
   const available=scored.length+Math.min(slots.length,extras.filter(x=>!regular.has(x)).length);
   const highest=scored.reduce((best,c)=>Math.max(best,c.fit),0);
   const freshMatches=scored.filter(c=>!shown.has(key(c.repo))&&c.fit>=highest-.12).length;
-  const selected=[],owners=new Map();
+  const selected=[],owners=new Map(),coverage=new Map();
   const recent=new Set((options.exclude||[]).slice(-8).map(String));
   const context=candidates.filter(c=>recent.has(key(c.repo||c))).map(c=>c.repo||c).slice(-8);
   const contextVec=context.map(r=>vec(tokens(r),idf));
@@ -303,21 +363,36 @@ function recommend(candidates,p,options={}){
       const novel=extras.filter(c=>!discoveries.has(c.adjacent.topic)&&!owners.has(c.repo.owner.toLowerCase()));
       if(novel.length){choices=novel;discover=true;}
     }
-    const c=pick(choices,owners,shown,priorPage,!selected.length&&!excludes.size?previousLead:null,random);
+    const c=pick(choices,owners,shown,priorPage,!selected.length&&!excludes.size?previousLead:null,random,mix,coverage);
     const index=scored.indexOf(c);
     if(index>=0)scored.splice(index,1);
     const extra=extras.indexOf(c);
     if(extra>=0)extras.splice(extra,1);
     if(discover){
       discoveries.add(c.adjacent.topic);
-      c.reasons=['Explore '+c.adjacent.topic+' via '+c.adjacent.via,...c.reasons].slice(0,3);
+      c.reasons=['Explore '+c.adjacent.topic+' via '+c.adjacent.via,...c.reasons];
     }
     const owner=c.repo.owner.toLowerCase();
     owners.set(owner,(owners.get(owner)||0)+1);
     for(const other of scored)other.maxSim=Math.max(other.maxSim,Math.max(0,dot(other.v,c.v)));
     exposure+=Math.max(0,c.components.intent);
-    const {v,maxSim,fit,baseScore,boost,adjacent,...item}=c;
-    if(discover)item.discovery=adjacent;
+    const {v,maxSim,fit,baseScore,boost,adjacent,primaryTopic,matched,...item}=c;
+    if(primaryTopic)coverage.set(primaryTopic,(coverage.get(primaryTopic)||0)+1);
+    // Construct explanations only for delivered cards, from the signals used
+    // above. A candidate eligible for a discovery is not always picked as one.
+    const details=matched.slice(0,2).map(t=>explainTopic(t,p));
+    if(discover){
+      item.discovery=adjacent;
+      details.unshift('At least two different owners tag projects with both “'+adjacent.via+'” and “'+adjacent.topic+'”.');
+    }
+    if(!weightSum&&!details.length)details.push('With no positive profile yet, the feed weighs recent activity, stars and project age.');
+    for(const reason of c.reasons){
+      if(reason.startsWith('Matches your topics')||reason.startsWith('Explore '))continue;
+      details.push(reason);
+    }
+    if(!details.length)details.push('The feed weighs project activity, age and GitHub stars alongside your interests.');
+    item.explanation=details.slice(0,5);
+    item.reasons=c.reasons.slice(0,3);
     selected.push(item);
   }
   return {rows:selected,available,freshMatches};
@@ -332,6 +407,6 @@ function merge(pool,incoming,source,co=0){
   }
   return pool;
 }
-root.RepoEngine={normalize,terms,profile,rank,recommend,recentHistory,merge,key,age,clamp,feedbackWeight,top,interestGraph};
+root.RepoEngine={normalize,terms,profile,rank,recommend,recentHistory,merge,key,age,clamp,feedbackWeight,top,interestGraph,variety};
 if(typeof module!=='undefined')module.exports=root.RepoEngine;
 })(typeof globalThis!=='undefined'?globalThis:this);
