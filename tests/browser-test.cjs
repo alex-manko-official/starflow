@@ -165,6 +165,8 @@ const demo=output?require('./demo.cjs'):null;
  await wait('.markdown-body h2');
  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
  await report('Touch emulation passed at 320, 375, 600, 768 and 1024 px in both themes. A tap opened the README.');
+ await require('./site.cjs')(ctx);
+ await report('Landing page passed at nine widths from 320 to 1600 px. Demo, film dialog, bookmarks, installation tabs, offline fallback and simulated signed channel passed.');
  if(live){
    await ctx.unroute('https://github.com/**');
    await page.goto('https://github.com/',{waitUntil:'domcontentloaded',timeout:45000});
