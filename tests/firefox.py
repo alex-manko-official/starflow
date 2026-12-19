@@ -60,6 +60,19 @@ def smoke(archive, port):
             'addon': base64.b64encode(archive.read_bytes()).decode(), 'temporary': True})
         assert addon == '{939343f5-73d2-48c8-8830-fe62142cf60e}'
         print('Firefox', version, 'installed the unmodified temporary ZIP', flush=True)
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            # Validate the same archive with Mozilla's unlisted extension rules.
+            with tempfile.TemporaryDirectory() as folder:
+                from zipfile import ZipFile
+                with ZipFile(archive) as package:
+                    package.extractall(folder)
+                check = subprocess.run(['npm', 'exec', '--yes', '--package=web-ext@10.10.0', '--',
+                                        'web-ext', 'lint', '--self-hosted', '--source-dir', folder],
+                                       text=True, capture_output=True, timeout=100)
+                if check.returncode:
+                    print(check.stdout[-2500:], check.stderr[-1200:], file=sys.stderr)
+                    raise RuntimeError('Firefox validation failed')
+                print('Mozilla web-ext lint passed.', check.stdout[:360], flush=True)
         if os.environ.get('STARFLOW_LIVE') != '1':
             return
         # A fresh browser with no accounts, cookies or injected credentials.
@@ -97,6 +110,14 @@ def smoke(archive, port):
         assert wait_for(lambda: find('.welcome:not([hidden])')), 'Firefox worker did not initialize'
         if wait_for(lambda: find('.repo-card'), 24):
             print('Firefox received and rendered live GitHub recommendations', flush=True)
+            api('/element/'+find('.repo-card .readme')+'/click', {})
+            assert wait_for(lambda: find('.markdown-body') or
+                            'Loading README' not in api('/element/'+find('.excerpt')+'/text',method='GET'), 22)
+            if find('.markdown-body'):
+                print('Live GitHub README rendered in Firefox', flush=True)
+            else:
+                print('Live README unavailable. Checked the fallback state.', flush=True)
+            api('/element/'+find('.repo-card .readme')+'/click', {})
         else:
             assert find('.notice:not([hidden])') or find('.feed-status .empty'), 'No feed or fallback state'
             print('GitHub API unavailable or empty, fallback UI displayed', flush=True)

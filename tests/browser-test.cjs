@@ -20,9 +20,23 @@ const demo=output?require('./demo.cjs'):null;
  if(demo)await worker.evaluate(demo.sampleAPI);
  else await worker.evaluate(()=>{
    const mock=(name,i=0)=>({id:Math.abs([...name].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0),0)),full_name:name,description:'A thoughtfully built toolkit for fast developer workflows, automation, and productive terminals.',language:i%3===0?'Rust':i%3===1?'Python':'TypeScript',topics:i%3===0?['cli','terminal','rust']:i%3===1?['automation','developer-tools']:['developer-tools','typescript'],stargazers_count:120+i*75,forks_count:14+i,created_at:new Date(Date.now()-40*864e5).toISOString(),pushed_at:new Date().toISOString()});
-   globalThis.fetch=async input=>{
+   globalThis.fetch=async (input,opts)=>{
       const u=new URL(String(input)),p=u.pathname,page=Number(u.searchParams.get('page')||1);
       let body=[];
+      if(p.endsWith('/readme')){
+        if(opts.headers.Accept!=='application/vnd.github.html+json')return new Response('',{status:406});
+        const markup='<article><h1 id="user-content-setup">Install</h1><a href="#setup">Start here</a>'+
+          '<p><strong>Try it</strong> <a href="./guide.md">Docs</a></p>'+
+          '<img src="assets/logo.png" onerror="bad()" alt="Logo">'+
+          '<div class="highlight"><pre><code><span class="pl-k">const</span> x = 1;</code></pre></div>'+
+          '<table><tr><th>Title</th></tr><tr><td>Flag</td></tr></table>'+
+          '<details><summary>More</summary><ul><li>Extra</li></ul></details>'+
+          '<img src="https://example.invalid/tracker" alt="Remote">'+
+          '<script>bad()</script><iframe src="https://example.invalid/frame"></iframe>'+
+          '<a href="javascript:bad()" onclick="bad()">untrusted</a><p>'+('context '.repeat(500))+'</p>'+
+          '<h2>Final section</h2></article>';
+        return new Response(markup,{headers:{'Content-Type':'text/html'}});
+      }
       if(p==='/users/demo/starred')body=[{repo:mock('demo/favorite-cli'),starred_at:'2026-12-01T00:00:00Z'},{repo:mock('demo/favorite-tools',1),starred_at:'2026-11-15T00:00:00Z'}];
       else if(p==='/users/demo/repos')body=[mock('demo/my-terminal')];
       else if(p==='/search/repositories'){const q=u.searchParams.get('q');let h=0;for(let i=0;i<q.length;i++)h=(h+q.charCodeAt(i))%1024;body={total_count:1000,items:Array.from({length:40},(_,i)=>mock('maker-'+(i%12)+'/project-'+h+'-'+page+'-'+i,i))};}
@@ -36,6 +50,11 @@ const demo=output?require('./demo.cjs'):null;
    const body=await demo.home();
    await ctx.route('https://github.com/**',r=>r.fulfill({contentType:'text/html',body}));
  }else await ctx.route('https://github.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="user-login" content="demo"><title>GitHub fixture</title><style>body{margin:0;font:14px/1.5 system-ui}main{max-width:644px;margin:32px auto}</style><header>GitHub fixture</header><main><div id="dashboard"><h1 hidden>Dashboard</h1><div class="news"><p>Native dashboard</p></div></div></main><aside>Sidebar</aside>'}));
+ const remote=[];
+ if(!demo){
+   await ctx.route('https://raw.githubusercontent.com/**',r=>r.fulfill({contentType:'image/png',path:path.join(ext,'icons/48.png')}));
+   await ctx.route('https://example.invalid/**',r=>{remote.push(r.request().url());return r.abort();});
+ }
  const page=ctx.pages()[0]||await ctx.newPage();
  await page.goto('https://github.com/');
  const cdp=await ctx.newCDPSession(page);
@@ -65,6 +84,20 @@ const demo=output?require('./demo.cjs'):null;
  await page.keyboard.press('k');
  await wait('.repo-card:first-child .repo-title:focus');
  await page.evaluate(()=>window.scrollTo(0,0));
+ await click('.repo-card:first-child .readme');
+ await wait('.markdown-body h2');
+ const preview=await html('.markdown-body');
+ assert.match(preview,/Final section/);
+ assert.match(preview,/href="https:\/\/github.com\/[^"]+\/blob\/HEAD\/guide.md"/);
+ assert.match(preview,/raw.githubusercontent.com.*assets\/logo.png/);
+ assert.doesNotMatch(preview,/javascript:|onerror=|onclick=|<script|<iframe|<img[^>]*example.invalid/i);
+ for(const selector of ['h1','strong','table td','pre code .pl-k','details summary','ul li']){
+   assert.ok(await query('.markdown-body '+selector),selector);
+ }
+ assert.deepEqual(remote,[]);
+ await click('.repo-card:first-child .readme');
+ await wait('.repo-card:first-child .preview[hidden]');
+ await report('README passed formatting, full-length text, relative links, GitHub images and unsafe content checks.');
  await click('.repo-card:first-child .saved');
  await wait('.saved[aria-pressed=true]');
  await click('[data-view=saved]');
@@ -129,7 +162,7 @@ const demo=output?require('./demo.cjs'):null;
  if(!demo&&(process.env.GITHUB_ACTIONS||process.env.STARFLOW_FIREFOX||live)){
    const {execFileSync}=require('node:child_process');
    const log=execFileSync('python3',['-B',path.join(__dirname,'firefox.py')],{
-     env:{...process.env,STARFLOW_LIVE:live?'1':'0'},encoding:'utf8',timeout:150000});
+     env:{...process.env,STARFLOW_LIVE:live?'1':'0'},encoding:'utf8',timeout:265000});
    await report(log.trim());
  }
 })().catch(e=>{console.error(e);process.exitCode=1;});

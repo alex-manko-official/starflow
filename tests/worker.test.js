@@ -5,12 +5,16 @@ const vm=require('node:vm');
 const path=require('node:path');
 const src=path.resolve(__dirname,'..');
 function mockRepo(name,i=0,over={}){return {id:name,full_name:name,language:i%2?'Rust':'Python',topics:i%2?['cli','terminal']:['ml','automation'],description:'Developer workflow tools and automation',stargazers_count:50+i,created_at:new Date(Date.now()-40*864e5).toISOString(),pushed_at:new Date().toISOString(),...over};}
-function harness(override){
+function harness(override,firefox=false){
  const local={},session={},requests=[],events={};let responseError=0;
  const storage=state=>({get:async k=>({[k]:structuredClone(state[k])}),set:async o=>Object.assign(state,structuredClone(o)),remove:async k=>delete state[k],setAccessLevel:async()=>{}});
  const chrome={storage:{local:storage(local),session:storage(session)},runtime:{id:'test-id',getURL:s=>'chrome-extension://test-id/'+s,onMessage:{addListener:fn=>events.message=fn},onInstalled:{addListener:fn=>events.installed=fn},openOptionsPage:async()=>{}},action:{onClicked:{addListener:fn=>events.action=fn}},tabs:{}};
+ if(firefox){
+   chrome.runtime.getURL=s=>'moz-extension://test-id/'+s;
+   chrome.permissions={getAll:async()=>({data_collection:events.consent?['browsingActivity']:[]}),onRemoved:{addListener:fn=>events.revoke=fn}};
+ }
  const fetch=async (input,opts)=>{
-   const u=new URL(String(input)),p=u.pathname,page=Number(u.searchParams.get('page')||1);requests.push({p,q:u.searchParams.get('q'),page,auth:opts.headers.Authorization});
+   const u=new URL(String(input)),p=u.pathname,page=Number(u.searchParams.get('page')||1);requests.push({p,q:u.searchParams.get('q'),page,accept:opts.headers.Accept,auth:opts.headers.Authorization});
    if(responseError&&p.startsWith('/search'))return new Response('{}',{status:responseError,headers:{'retry-after':'60','x-ratelimit-remaining':'0'}});
    let body=[];
    if(p==='/users/demo/starred'||p==='/user/starred')body=[{repo:mockRepo('demo/favorite',1),starred_at:new Date().toISOString()},{repo:mockRepo('demo/private',1,{private:true})}];
@@ -25,13 +29,14 @@ function harness(override){
    }
    else if(p.startsWith('/repos/'))body=mockRepo(p.slice(7));
    body=override?.(p,body)??body;
+   if(body instanceof Response)return body;
    return new Response(JSON.stringify(body),{status:200,headers:{'x-ratelimit-remaining':'99','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+3600)}});
  };
  const context=vm.createContext({atob,TextDecoder,chrome,fetch,URL,AbortSignal,Response,console,structuredClone,setTimeout,clearTimeout});
  context.importScripts=(file)=>vm.runInContext(fs.readFileSync(path.join(src,file),'utf8'),context);
  vm.runInContext(fs.readFileSync(path.join(src,'background.js'),'utf8'),context);
  const ask=(type,extra={},options=false)=>new Promise(resolve=>events.message({type,...extra},{id:'test-id',url:options?'chrome-extension://test-id/options.html':'https://github.com/'},r=>resolve(structuredClone(r))));
- return {ask,requests,local,session,fail:code=>responseError=code};
+ return {ask,requests,local,session,events,fail:code=>responseError=code};
 }
 test('profile, multi-source retrieval, collaborative candidate, pagination, local feedback and saved view',async()=>{
  const h=harness();let result=await h.ask('init',{detected:'demo'});assert.equal(result.result.username,'demo');
@@ -303,4 +308,33 @@ for(const size of [0,10,100,1000])test('API cost and cache behavior for '+size+'
  const cached=(await h.ask('init',{detected:'demo',home:true})).result.cached;
  assert.equal(cached.length,12);assert.equal(h.requests.length,cold);
  assert.ok(h.requests.every(x=>!x.auth));
+});
+
+test('GitHub-rendered HTML keeps formatting and the end of long READMEs in memory only',async()=>{
+ const html='<article><h1>Title</h1><p>'+'文'.repeat(6500)+'</p><pre>tail</pre></article>';
+ const h=harness(p=>p.endsWith('/readme')?new Response(html,{headers:{'Content-Type':'text/html'}}):null);
+ await h.ask('init',{detected:'demo'});
+ const id=(await h.ask('batch')).result.items[0].repo.full_name;
+ assert.deepEqual((await h.ask('readme',{id})).result,{html});
+ assert.deepEqual((await h.ask('readme',{id})).result,{html});
+ const requests=h.requests.filter(x=>x.p.endsWith('/readme'));
+ assert.equal(requests.length,1);assert.equal(requests[0].accept,'application/vnd.github.html+json');
+ assert.ok(!JSON.stringify(h.local).includes('<article>'));
+});
+test('oversize HTML offers GitHub fallback without recording a failed preview',async()=>{
+ const h=harness(p=>p.endsWith('/readme')?new Response('x',{headers:{'content-length':'3000000'}}):null);
+ const id=(await h.ask('batch')).result.items[0].repo.full_name;
+ assert.match((await h.ask('readme',{id})).error,/Open it on GitHub/);
+ assert.equal(h.local.rcState.position,undefined);
+});
+test('Firefox visit lookup requires optional permission and stops on revocation',async()=>{
+ const h=harness(null,true);
+ await h.ask('init',{detected:'demo'});
+ assert.equal((await h.ask('settings',{settings:{visits:true}})).ok,false);
+ await h.ask('visit',{repo:'org/public'});assert.equal(h.requests.length,0);
+ h.events.consent=true;assert.ok((await h.ask('settings',{settings:{visits:true}})).ok);
+ await h.ask('visit',{repo:'org/public'});assert.equal(h.requests.length,1);
+ h.events.consent=false;h.events.revoke({data_collection:['browsingActivity']});
+ await h.ask('visit',{repo:'org/another'});assert.equal(h.requests.length,1);
+ assert.equal(h.local.rcState.settings.visits,false);
 });
