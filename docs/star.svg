@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 16 16" shape-rendering="crispEdges" role="img" aria-labelledby="name">
+  <title id="name">Starflow pixel star</title>
+  <path fill="#E6225C" d="M1 6H15V8H14V9H13V12H14V15H11V14H9V13H7V14H5V15H2V12H3V9H2V8H1Z"/>
+  <path fill="#FF6977" d="M7 1H9V2H10V4H11V5H15V6H16V7H14V8H13V9H12V10H13V14H11V13H9V12H7V13H5V14H3V10H4V9H3V8H2V7H0V6H1V5H5V4H6V2H7Z"/>
+  <path fill="#171526" d="M6 6H7V9H6ZM9 6H10V9H9Z"/>
+</svg>

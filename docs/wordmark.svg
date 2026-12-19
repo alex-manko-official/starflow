@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 0 584 116" fill-rule="evenodd">
+  <title>Starflow</title>
+  <g transform="matrix(1 0 -.235 1 22 0) scale(1 1.12)" fill="#0b0b0b">
+    <path transform="translate(0)" d="M81 33C83 9 67 1 43 1C19 1 4 14 4 32C4 48 15 56 34 61Q52 66 52 72C52 83 27 83 27 67H-2Q-4 102 37 102C66 102 80 88 80 69C80 50 62 44 46 39Q32 35 32 30C32 20 53 20 53 33Z"/>
+    <path transform="translate(83)" d="M12 12H39V28H58V49H39V71Q39 83 56 77V97Q48 101 37 101Q12 101 12 78V49H2V28H12Z"/>
+    <path transform="translate(144)" d="M5 31Q20 25 39 25Q75 25 75 54V100H49V92Q42 102 25 102Q1 102 1 80Q1 56 32 56H49Q49 45 34 45Q20 45 5 51ZM49 70H37Q26 70 26 78Q26 84 34 84Q49 84 49 70Z"/>
+    <path transform="translate(225)" d="M2 27H29V41Q36 24 55 26V53Q29 52 29 74V100H2Z"/>
+    <path transform="translate(284)" d="M2 100V31Q2 -4 49 1V21Q29 18 29 33H49V53H29V100Z"/>
+    <path transform="translate(338)" d="M1 1H28V100H1Z"/>
+    <path transform="translate(372)" d="M40 25C16 25 0 42 0 64C0 86 16 102 40 102S80 86 80 64S64 25 40 25ZM40 47C58 47 58 80 40 80S22 47 40 47Z"/>
+    <path transform="translate(452)" d="M0 27H27L35 68L48 27H68L80 68L90 27H116L94 100H69L58 65L46 100H21Z"/>
+  </g>
+</svg>

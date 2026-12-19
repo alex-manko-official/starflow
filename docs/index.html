@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Starflow — Discover projects on GitHub Home</title>
+  <meta name="description" content="Turn your GitHub stars into a personal feed of open source projects. Read, explore and save repositories on GitHub Home with Starflow for Firefox and Chrome.">
+  <meta name="theme-color" content="#fff6e2">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://raw.githubusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta property="og:title" content="Starflow — Discover projects on GitHub Home">
+  <meta property="og:description" content="Your GitHub stars, turned into a personal feed of open source projects. Free for Chrome and Firefox.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://alex-manko-official.github.io/starflow/preview.png">
+  <meta property="og:image:alt" content="A pink pixel star trailing five stripes beside the Starflow wordmark">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="star.svg" type="image/svg+xml">
+  <link rel="preload" href="inter-700Bold.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="site.js"></script>
+</head>
+<body id="top">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="twinkle" viewBox="0 0 20 20"><path stroke="none" fill="currentColor" d="M8 0h4v3h2v3h3v2h3v4h-3v2h-3v3h-2v3H8v-3H6v-3H3v-2H0V8h3V6h3V3h2Z"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="bookmark" viewBox="0 0 24 24"><path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5Z"/></symbol>
+  <symbol id="repo" viewBox="0 0 24 24"><path d="M5 18V5a2 2 0 0 1 2-2h12v17h-4M19 15H7a2.5 2.5 0 0 0 0 5h1M9 7h6m-5 10v5l2-1.6 2 1.6v-5"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .5a11.8 11.8 0 0 0-3.73 23c.6.1.8-.26.8-.56v-2.2c-3.29.72-3.99-1.4-3.99-1.4-.54-1.39-1.32-1.76-1.32-1.76-1.07-.73.08-.72.08-.72 1.19.08 1.81 1.22 1.81 1.22 1.06 1.81 2.76 1.29 3.44.98.11-.76.42-1.28.76-1.58-2.63-.3-5.39-1.31-5.39-5.84 0-1.29.46-2.35 1.22-3.18-.12-.3-.53-1.51.12-3.14 0 0 1-.32 3.26 1.21a11.5 11.5 0 0 1 5.92 0c2.26-1.53 3.26-1.21 3.26-1.21.65 1.63.24 2.84.12 3.14a4.6 4.6 0 0 1 1.22 3.18c0 4.54-2.77 5.54-5.4 5.83.43.37.8 1.09.8 2.2v3.27c0 .31.21.67.82.56A11.8 11.8 0 0 0 12 .5Z"/></symbol>
+</svg>
+<header>
+  <nav class="wrap" aria-label="Main">
+    <a class="brand" href="#top" aria-label="Starflow home"><img src="star.svg" width="36" height="36" alt=""><img src="wordmark.svg" width="121" height="24" alt="Starflow"></a>
+    <a class="nav-link" href="#demo">Try it</a>
+    <a class="nav-link" href="#install">Install</a>
+    <a class="nav-link" href="#faq">FAQ</a>
+    <a class="github" href="https://github.com/alex-manko-official/starflow"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg aria-hidden="true"><use href="#external"/></svg></a>
+  </nav>
+</header>
+<main>
+  <section class="hero" aria-labelledby="name">
+    <div class="art" aria-hidden="true">
+      <svg class="trail" viewBox="0 0 1440 680" preserveAspectRatio="none">
+        <path fill="#0c234a" d="M-5 590C504 550 846 587 1055 214L1182 308C938 699 587 744-5 796Z"/>
+        <path fill="#a38bfc" d="M-5 590C504 550 846 587 1055 214L1156 289C916 677 579 706-5 755Z"/>
+        <path fill="#f7bd33" d="M-5 590C504 550 846 587 1055 214L1131 270C896 655 569 668-5 714Z"/>
+        <path fill="#ffa267" d="M-5 590C504 550 846 587 1055 214L1106 252C876 632 560 628-5 673Z"/>
+        <path fill="#ff5949" d="M-5 590C504 550 846 587 1055 214L1080 233C856 610 550 590-5 632Z"/>
+      </svg>
+      <svg class="mascot" viewBox="0 0 16 16" shape-rendering="crispEdges">
+        <path fill="#e6225c" d="M1 6H15V8H14V9H13V12H14V15H11V14H9V13H7V14H5V15H2V12H3V9H2V8H1Z"/>
+        <path fill="#ff6977" d="M7 1H9V2H10V4H11V5H15V6H16V7H14V8H13V9H12V10H13V14H11V13H9V12H7V13H5V14H3V10H4V9H3V8H2V7H0V6H1V5H5V4H6V2H7Z"/>
+        <path class="eyes" fill="#171526" d="M6 6H7V9H6ZM9 6H10V9H9Z"/>
+      </svg>
+      <svg class="shine one"><use href="#twinkle"/></svg><svg class="shine two"><use href="#twinkle"/></svg>
+      <svg class="shine three"><use href="#twinkle"/></svg><svg class="shine four"><use href="#twinkle"/></svg>
+    </div>
+    <div class="wrap lead">
+      <h1 id="name"><img src="wordmark.svg" width="584" height="116" alt="Starflow"></h1>
+      <p>Turn your stars into a personal feed of open source projects, right on GitHub Home.</p>
+      <div class="cta">
+        <a class="btn primary" href="#install"><svg aria-hidden="true"><use href="#download"/></svg>Get Starflow</a>
+        <a class="btn play" id="watch" href="demo.mp4" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4v16l13-8Z"/></svg>Watch demo <span>0:16</span></a>
+      </div>
+      <div class="availability">Free and open source <i></i> Chrome &amp; Firefox</div>
+    </div>
+  </section>
+  <section id="demo" class="demo">
+    <div class="wrap split">
+      <div class="story">
+        <div class="kicker"><svg aria-hidden="true"><use href="#twinkle"/></svg> Interactive demo</div>
+        <h2>Try the feed.</h2>
+        <p>Pick a topic to see a sample feed. Open a README without leaving the page, or save a project to revisit later.</p>
+        <div class="topics" role="group" aria-label="Sample interest">
+          <button aria-pressed="true" data-topic="terminal">Terminal</button>
+          <button aria-pressed="false" data-topic="web">Web dev</button>
+          <button aria-pressed="false" data-topic="ml">Machine learning</button>
+        </div>
+        <noscript>Enable JavaScript for the interactive preview or <a href="demo.mp4">watch the film</a>.</noscript>
+      </div>
+      <div class="sample">
+        <div class="browser">
+          <div class="bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>github.com</div>
+          <div class="inside">
+            <div class="tabs">
+              <button id="for-you" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg>For you</button>
+              <button id="saved" aria-pressed="false"><svg aria-hidden="true"><use href="#bookmark"/></svg>Saved <span id="count" hidden></span></button>
+            </div>
+            <article id="card">
+              <div class="card-title"><svg aria-hidden="true"><use href="#repo"/></svg>
+                <a id="repo-link" target="_blank" rel="noopener noreferrer" href="https://github.com/dandavison/delta"><span id="owner">dandavison</span> / <strong id="project">delta</strong></a>
+                <button id="save" aria-pressed="false"><svg aria-hidden="true"><use href="#bookmark"/></svg><span>Save</span></button>
+              </div>
+              <p id="description">Read Git diffs with side-by-side syntax highlighting.</p>
+              <div id="tags"><span>git</span><span>terminal</span><span>cli</span></div>
+              <div class="metrics"><span><i id="dot"></i><span id="language">Rust</span></span><span><svg aria-hidden="true"><use href="#star"/></svg><span id="stars">25k</span></span><button aria-controls="readme" aria-expanded="false" id="reader">README</button></div>
+              <div id="readme" hidden><strong id="readme-title"></strong><p id="excerpt"></p><a id="full" target="_blank" rel="noopener noreferrer">Full README on GitHub ↗</a></div>
+              <div class="why"><svg aria-hidden="true"><use href="#twinkle"/></svg><span id="reason">Matches your topics · terminal</span></div>
+            </article>
+            <div class="empty" hidden><strong>No saved projects yet.</strong><p>Choose Save on a project in For you.</p><button id="back">Back to For you</button></div>
+            <div class="pager"><span id="announce" role="status"></span><button id="next">Next project <svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
+          </div>
+        </div>
+        <small>Sample data only. Your GitHub account stays untouched.</small>
+      </div>
+    </div>
+  </section>
+  <section id="install" class="install">
+    <div class="wrap split">
+      <div class="story">
+        <div class="kicker"><svg aria-hidden="true"><use href="#twinkle"/></svg> Installation</div>
+        <h2>Get Starflow.</h2>
+        <p>Choose your browser, install the extension and refresh <a href="https://github.com/">GitHub Home</a> while signed in.</p>
+        <a class="releases" href="https://github.com/alex-manko-official/starflow/releases/latest">Latest release on GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+      </div>
+      <div class="setup">
+        <div class="browser-choice" role="group" aria-label="Installation instructions">
+          <button aria-pressed="true" aria-controls="chrome" data-tab="chrome">Chrome</button>
+          <button aria-pressed="false" aria-controls="firefox" data-tab="firefox">Firefox</button>
+        </div>
+        <div id="chrome">
+          <h3>Chrome Desktop 120+</h3>
+          <ol><li>Download and extract the ZIP.</li><li>Open <code>chrome://extensions</code> and enable <strong>Developer mode</strong>.</li><li>Click <strong>Load unpacked</strong> and select the extracted folder containing <code>manifest.json</code>.</li></ol>
+          <a class="btn download" id="zip" href="https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.zip"><svg aria-hidden="true"><use href="#download"/></svg>Download ZIP <span>1.6.2</span></a>
+        </div>
+        <div id="firefox">
+          <h3>Firefox Desktop 140+</h3>
+          <ol><li>Download the signed XPI using Firefox.</li><li>Confirm the installation. If the file downloads instead, open <code>about:addons</code> and choose <strong>Install Add-on From File</strong> from the gear menu.</li></ol>
+          <a class="btn download" id="xpi" href="https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.xpi"><svg aria-hidden="true"><use href="#download"/></svg>Signed XPI <span>1.6.2</span></a>
+          <p id="mobile">For phones and tablets, check <a href="https://github.com/alex-manko-official/starflow#install-in-firefox">Android availability</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="faq" class="wrap split faq">
+    <div class="story">
+      <div class="kicker"><svg aria-hidden="true"><use href="#twinkle"/></svg> FAQ</div>
+      <h2>Good to know.</h2>
+    </div>
+    <div class="questions">
+      <details><summary>How does Starflow choose projects?</summary><p>It compares project topics, languages and descriptions with your public stars, your projects and the interests you choose. It also considers recent activity and feedback. Choose <strong>Interested</strong> for more like a project or <strong>Hide</strong> to remove it.</p></details>
+      <details><summary>Can I switch back to my dashboard?</summary><p>Yes. Choose <strong>Dashboard</strong> on GitHub Home to see your regular feed. Choose <strong>For you</strong> to return to Starflow. Saving a project in Starflow leaves your GitHub stars alone.</p></details>
+      <details><summary>Do I need a token or a new account?</summary><p>No. Sign in to GitHub and open Home. You can choose a few topics even if you have no stars. An optional read-only token increases GitHub API limits.</p></details>
+      <details><summary>What stays on my device?</summary><p>Your feedback, bookmarks and settings stay in your browser. Ranking runs locally. The extension asks GitHub for public project data and README content. There’s no Starflow analytics service. <a href="https://github.com/alex-manko-official/starflow/blob/main/PRIVACY.md">Read the privacy policy</a>.</p></details>
+      <details><summary>How do I update?</summary><p>Firefox checks for signed updates when automatic updates are enabled. In Chrome, replace the files in the same folder with the latest ZIP contents, then click <strong>Reload</strong> in <code>chrome://extensions</code>. Refresh GitHub Home.</p></details>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap bottom">
+    <a href="#top" class="brand" aria-label="Starflow, back to top"><img src="star.svg" alt="" width="32" height="32"><img src="wordmark.svg" width="109" height="22" alt="Starflow"></a>
+    <a href="https://github.com/alex-manko-official/starflow/blob/main/LICENSE">MIT License</a>
+    <a href="https://github.com/alex-manko-official/starflow/blob/main/PRIVACY.md">Privacy</a>
+    <a href="https://github.com/alex-manko-official/starflow/blob/main/CONTRIBUTING.md">Contribute</a>
+    <a href="https://github.com/alex-manko-official/starflow/issues">Issues</a>
+  </div>
+</footer>
+<dialog aria-label="Starflow demo">
+  <div class="film-title"><strong>Starflow in 16 seconds</strong><form method="dialog"><button aria-label="Close demo" autofocus>×</button></form></div>
+  <video src="demo.mp4" preload="none" controls playsinline aria-label="Sample session showing a GitHub feed, an inline README, related projects and saved bookmarks"></video>
+  <p>Sample session · Read a README, find a similar project and save it for later.</p>
+</dialog>
+</body>
+</html>
