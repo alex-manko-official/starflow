@@ -33,7 +33,7 @@ An exactly full page can require another request to establish the end. Shared-st
 - The signed-in GitHub Home structure was inspected separately. The central target was a 644 px wide `main #dashboard > .news` with a header and two independent sidebars.
 - Chromium exercises the extension with a synthetic signed-in dashboard and mocked GitHub responses. The suite checks keyboard navigation, onboarding, reactions, pagination, weekly picks, trending, theme variables and narrow widths.
 - CI pushes also open real signed-out GitHub Home in clean profiles. The Firefox smoke test installs the temporary archive and uses a synthetic dashboard on the GitHub origin for positive-path checks. No account is logged into CI. Live API availability can vary. A visible empty or rate-limit state is accepted when GitHub cannot return cards.
-- A full end-to-end session in an authenticated personal browser and a private beta are still needed.
+- A full end-to-end session in an authenticated personal browser and feedback from beta testers are still needed.
 
 ## Security and privacy review
 

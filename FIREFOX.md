@@ -1,6 +1,6 @@
 # Firefox distribution
 
-Starflow 1.6.1 targets Firefox Desktop 140+. The ZIP is suitable for temporary installation and submission to Mozilla. A stable Firefox install requires an XPI returned by Mozilla. Do not rename the ZIP or disable signature enforcement.
+Starflow 1.6.2 targets Firefox Desktop 140+. The ZIP is suitable for temporary installation and submission to Mozilla. A stable Firefox install requires an XPI returned by Mozilla. Do not rename the ZIP or disable signature enforcement.
 
 ## Review notes
 
@@ -20,6 +20,6 @@ Use [Mozilla Developer Hub](https://addons.mozilla.org/developers/) and select *
 
 Run `web-ext lint --self-hosted --source-dir PATH_TO_EXTRACTED_FIREFOX_ZIP` before submission. The integrated browser test runs this validation on GitHub Actions. Supply this review guide and the privacy policy when requested. A first submission can require acceptance of the developer agreement by the account owner.
 
-After Mozilla returns the signed package, use `python3 firefox_update.py PATH_TO_SIGNED_XPI ../channel`. The script rejects a ZIP missing Mozilla signature metadata or a payload that differs from the release. It emits the XPI and updates.json with its SHA-256 digest. Firefox verifies the actual signature. Keep the update host private until release access is approved. A private endpoint requiring web sign-in cannot serve unattended Firefox updates.
+After Mozilla returns the signed package, use `python3 firefox_update.py PATH_TO_SIGNED_XPI ../channel`. The script rejects a ZIP missing Mozilla signature metadata or a payload that differs from the release. It emits the XPI and updates.json with its SHA-256 digest. Firefox verifies the actual signature. The update manifest is read from the public main branch at https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json. Only include published, signed builds.
 
-Publish the signed XPI before the JSON at the same HTTPS origin. Retain the previous signed builds. Serve XPI files as application/x-xpinstall and the manifest as application/json. Verify the status, content type and file hash without cookies, then test a version upgrade in a clean Firefox profile. Until a signed XPI is available, the feed must stay empty. See [Mozilla update guidance](https://extensionworkshop.com/documentation/manage/updating-your-extension/).
+Attach the generated Starflow-VERSION.xpi to the matching vVERSION release. Keep older builds available. Download the asset without credentials and verify the SHA-256 digest before committing the generated updates.json at the repository root. Check the raw URL after cache propagation. Test a version upgrade in a clean Firefox profile. If signing is pending, leave the last published update in place. The feed starts empty. See [Mozilla update guidance](https://extensionworkshop.com/documentation/manage/updating-your-extension/).

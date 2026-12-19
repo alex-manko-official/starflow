@@ -9,9 +9,17 @@ A useful first contribution is a small example of something the feed gets wrong.
 - For design changes, include a light and dark screenshot when useful. Crop out names, private projects, notifications and tokens.
 - For a possible vulnerability or unintended disclosure, use the [security policy](SECURITY.md) before sharing any details.
 
+## Send a patch
+
+1. [Fork Starflow](https://github.com/alex-manko-official/starflow/fork) and clone your fork. Create a branch from `main` for one change.
+2. Run the tests below. Push your branch to your fork and [open a pull request](https://github.com/alex-manko-official/starflow/compare) against `alex-manko-official/starflow:main`.
+3. Link a related issue if one exists. Explain how a reviewer can reproduce the problem and verify your fix. Watch the checks and respond to review comments.
+
+You can work on documentation, sample data or tests without signing a browser package. Leave version numbers, signed binaries and the update manifest to the release maintainer.
+
 ## Run locally
 
-1. Clone the repository or a fork you can access. Create a short-lived branch from the latest `main`.
+1. Open a terminal in your local Starflow checkout.
 2. Open `chrome://extensions` in a separate Chrome profile. Enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. No build step is required.
 3. Sign in to GitHub in that profile and visit [Home](https://github.com/). You can test without supplying a token. After each change, reload the extension and refresh the page.
 

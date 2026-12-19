@@ -6,13 +6,19 @@
 
 Starflow brings personalized recommendations to the center of [GitHub Home](https://github.com/) in Chrome and Firefox. Preview a README, follow a trail of related tools and save the ones you want to try. Your regular dashboard is one click away.
 
-**[Download Starflow 1.6.1 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.1/Starflow-1.6.1.zip)** · **[Firefox test build](#install-in-firefox)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
+**[Download Starflow 1.6.1 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.1/Starflow-1.6.1.zip)** · **[Firefox test build](#install-in-firefox)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
 ![Starflow on GitHub Home. Preview delta, use More like this to find Zellij, then bookmark it and open Saved.](demo.gif)
 
 **[Watch the 16-second Retro film with sound](Starflow.mp4)** · [Record a Chromium demo](CONTRIBUTING.md#exercise-the-unpacked-extension)
 
 *The animation uses sample GitHub data from a Starflow test session.*
+
+## Open beta
+
+[Report a bug](https://github.com/alex-manko-official/starflow/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/alex-manko-official/starflow/issues/new?template=feature.yml) · [Send a patch](CONTRIBUTING.md#send-a-patch)
+
+Try the feed with your favorite topics. If a recommendation seems out of place, tell us which public project appeared, which filters you used and what you expected. Keep private repository names, tokens and personal activity out of reports.
 
 ## README and Firefox update · 1.6.1
 

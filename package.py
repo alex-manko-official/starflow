@@ -20,7 +20,7 @@ def build(directory, firefox=False):
         manifest['browser_specific_settings'] = {'gecko': {
             'id': '{939343f5-73d2-48c8-8830-fe62142cf60e}',
             'strict_min_version': '140.0',
-            'update_url': 'https://starflow-firefox-updates.ogurec-4406.chatgpt.site/updates.json',
+            'update_url': 'https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json',
             'data_collection_permissions': {
                 'required': ['authenticationInfo', 'websiteContent', 'searchTerms'],
                 'optional': ['browsingActivity']

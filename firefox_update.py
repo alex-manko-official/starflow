@@ -23,14 +23,16 @@ def stage(signed, dest):
         if contents != set(original.namelist()):
             raise ValueError('Unexpected files in the signed package')
         for name in contents:
+            if name == 'manifest.json' and json.loads(xpi.read(name)) == json.loads(original.read(name)):
+                continue
             if xpi.read(name) != original.read(name):
                 raise ValueError('Signed package does not match the reviewed release')
         manifest = json.loads(xpi.read('manifest.json'))
     gecko = manifest['browser_specific_settings']['gecko']
-    base = gecko['update_url'].removesuffix('/updates.json')
+    base = 'https://github.com/alex-manko-official/starflow/releases/download'
     version = manifest['version']
     filename = f'Starflow-{version}.xpi'
-    release = {'version': version, 'update_link': base+'/'+filename,
+    release = {'version': version, 'update_link': f'{base}/v{version}/{filename}',
                'update_hash': 'sha256:'+hashlib.sha256(signed.read_bytes()).hexdigest(),
                'applications': {'gecko': {'strict_min_version': gecko['strict_min_version']}}}
     output = {'addons': {gecko['id']: {'updates': [release]}}}
