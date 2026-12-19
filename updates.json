@@ -1,7 +1,18 @@
 {
   "addons": {
     "{939343f5-73d2-48c8-8830-fe62142cf60e}": {
-      "updates": []
+      "updates": [
+        {
+          "version": "1.6.2",
+          "update_link": "https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.xpi",
+          "update_hash": "sha256:04d7c1c338e2eb8dc1d32233886d4c8e863acba7c86092ae972d7bd5d1fc561e",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
+        }
+      ]
     }
   }
 }

@@ -1,6 +1,6 @@
 # Firefox distribution
 
-Starflow 1.6.2 targets Firefox Desktop 140+. The ZIP is suitable for temporary installation and submission to Mozilla. A stable Firefox install requires an XPI returned by Mozilla. Do not rename the ZIP or disable signature enforcement.
+Starflow 1.6.2 targets Firefox Desktop 140+. Use the [Mozilla-signed XPI](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.xpi) for permanent installation. The ZIP is for development and submission to Mozilla. Do not rename the ZIP or disable signature enforcement.
 
 ## Review notes
 
@@ -23,3 +23,5 @@ Run `web-ext lint --self-hosted --source-dir PATH_TO_EXTRACTED_FIREFOX_ZIP` befo
 After Mozilla returns the signed package, use `python3 firefox_update.py PATH_TO_SIGNED_XPI ../channel`. The script rejects a ZIP missing Mozilla signature metadata or a payload that differs from the release. It emits the XPI and updates.json with its SHA-256 digest. Firefox verifies the actual signature. The update manifest is read from the public main branch at https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json. Only include published, signed builds.
 
 Attach the generated Starflow-VERSION.xpi to the matching vVERSION release. Keep older builds available. Download the asset without credentials and verify the SHA-256 digest before committing the generated updates.json at the repository root. Check the raw URL after cache propagation. Test a version upgrade in a clean Firefox profile. If signing is pending, leave the last published update in place. The feed starts empty. See [Mozilla update guidance](https://extensionworkshop.com/documentation/manage/updating-your-extension/).
+
+On pushes to the upstream main branch, the Firefox integration test downloads the XPI referenced by the committed feed without credentials. It verifies the release URL, digest, manifest version, update URL and ID, then asks Firefox to install it as a permanent extension in a disposable profile. Pull requests validate the manifest locally without installing a contributed binary.

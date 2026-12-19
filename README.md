@@ -6,7 +6,7 @@
 
 Starflow brings personalized recommendations to the center of [GitHub Home](https://github.com/) in Chrome and Firefox. Preview a README, follow a trail of related tools and save the ones you want to try. Your regular dashboard is one click away.
 
-**[Download Starflow 1.6.2 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.zip)** · **[Firefox Desktop](#install-in-firefox)** · [Installation](#install-in-chrome) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
+**[Download Starflow 1.6.2 for Chrome](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.zip)** · **[Download for Firefox Desktop](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.xpi)** · [Chrome setup](#install-in-chrome) · [Firefox setup](#install-in-firefox) · [Privacy](#privacy-and-controls) · [Tests](https://github.com/alex-manko-official/starflow/actions/workflows/tests.yml) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
 ![Starflow on GitHub Home. Preview delta, use More like this to find Zellij, then bookmark it and open Saved.](demo.gif)
 
@@ -77,12 +77,13 @@ You need Chrome 120 or later and a signed-in GitHub account. The extension runs 
 
 ## Install in Firefox
 
-Use Firefox Desktop 140 or newer. The Firefox ZIP is for **temporary** installation. [GitHub Releases](https://github.com/alex-manko-official/starflow/releases/latest) is the source for browser packages. Only a Mozilla-signed XPI can stay installed after restart and use the [update channel](FIREFOX.md#unlisted-signing-and-update-checks).
+Use Firefox Desktop 140 or newer. The XPI is signed by Mozilla and stays installed after a restart. Starflow is distributed through GitHub Releases outside the Firefox Add-ons catalog.
 
-1. Download **[Starflow-1.6.2-Firefox.zip](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2-Firefox.zip)** and keep the ZIP intact.
-2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select the ZIP.
-3. Refresh [GitHub Home](https://github.com/) while signed in. If Firefox asks, allow access to GitHub and its API.
-4. Repeat step 2 after restarting Firefox. Keep signature verification enabled.
+1. Open **[Starflow-1.6.2.xpi](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.xpi)** in Firefox and confirm installation. If Firefox downloads the file, open `about:addons`, select **Extensions**, click the gear icon and choose **Install Add-on From File…**. Select the downloaded XPI.
+2. Allow access to GitHub and its API when prompted. Sign in to [GitHub Home](https://github.com/) and refresh the page.
+3. Keep automatic updates enabled in Firefox. The browser checks the [update manifest](https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json) for new signed releases. You can also use **Check for Updates** in `about:addons`.
+
+**Switching from the temporary ZIP?** Restart Firefox to unload the development build before installing the XPI. The [Firefox ZIP](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2-Firefox.zip) remains available for development via `about:debugging#/runtime/this-firefox` and **Load Temporary Add-on**. It expires on restart.
 
 ## How recommendations work
 
