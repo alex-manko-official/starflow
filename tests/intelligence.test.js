@@ -37,3 +37,57 @@ test('small project search favors activity and early traction over dormant proje
  const rows=E.rank([b,a],rust,{...opts,mode:'small'});
  assert.equal(rows[0].repo,a);assert.ok(rows[0].components.gem>rows[1].components.gem);
 });
+
+test('variety limits discoveries and never relaxes privacy, language or hidden filters',()=>{
+ const topics=['shell','emulator','scripting','multiplexer'];
+ const links=topics.flatMap((t,i)=>[
+   mk('one'+i+'/bridge',['terminal',t]),mk('two'+i+'/bridge',['terminal',t]),
+   mk('adjacent'+i+'/work',[t],{language:'Julia'}),
+   mk('private'+i+'/work',[t],{language:'Julia',private:true})
+ ]);
+ const pool=[...links,...Array.from({length:24},(_,i)=>mk('dev'+i+'/tools',['terminal']))];
+ for(const [variety,positions] of [['focused',[]],['balanced',[4,10]],['curious',[3,7,10]]]){
+   const rows=E.rank(pool,rust,{...opts,variety,exclude:['adjacent0/work']});
+   assert.deepEqual(rows.flatMap((c,i)=>c.discovery?[i]:[]),positions);
+   assert.equal(new Set(rows.filter(x=>x.discovery).map(x=>x.discovery.topic)).size,positions.length);
+   for(const c of rows){
+     assert.ok(!c.repo.private&&c.repo.full_name!=='adjacent0/work');
+     if(c.discovery)assert.match(c.explanation[0],/different owners.*terminal/);
+   }
+   assert.ok(E.rank(pool,rust,{...opts,variety,language:'Rust'}).every(x=>x.repo.language==='Rust'));
+ }
+ const hidden=mk('adjacent0/work',['shell'],{language:'Julia'});
+ const p=E.profile([mk('me/core',['terminal'])],[],{a:{repo:hidden,hidden:true,time:now}},[],now);
+ assert.ok(!E.rank(pool,p,{...opts,variety:'curious'}).some(c=>c.repo.full_name===hidden.full_name));
+});
+test('a chosen topic survives a large profile without swallowing other strong matches',()=>{
+ const tags=['parsing','graphics','terminal','storage','networking','testing','shell','database','linux','gui'];
+ const make=(i,t)=>mk('account'+i+'/tool-'+i,[t],{description:t+' toolkit',stargazers_count:180+(37*i)%300});
+ const seeds=Array.from({length:300},(_,i)=>make(200+i,tags[i%10]));
+ const pool=Array.from({length:110},(_,i)=>make(i,tags[i%11]||'game-dev'));
+ const profile=E.profile(seeds,[],{},['game-dev'],now);
+ assert.equal(profile.topTopics[0],'game-dev');
+ const rows=E.rank(pool,profile,opts);
+ const match=rows.find(c=>c.repo.topics.includes('game-dev'));
+ assert.ok(match?.components.deliberate>0);
+ assert.match(match.explanation.join(' '),/You chose “game-dev”/);
+ assert.ok(new Set(rows.map(c=>c.repo.topics[0])).size>=9);
+ assert.ok(!JSON.stringify(rows).includes('account200/tool-200'));
+});
+test('explanations identify actual sources, ignore duplicate tags and keep passive activity separate',()=>{
+ const repo=mk('you/liked',['terminal','terminal']);
+ assert.equal(repo.topics.length,1);
+ const candidate=mk('other/tool',['terminal']);
+ for(const [source,label] of [['liked',/marked Interested/],['saved',/saved projects/],['opened',/opened or visited/]]){
+   const profile=E.profile([],[],{a:{repo,[source]:true,time:now}},[],now);
+   const item=E.rank([candidate],profile,opts)[0];
+   assert.match(item.explanation[0],label);
+   assert.equal(item.components.deliberate>0,source!=='opened');
+ }
+ assert.match(E.rank([candidate],rust,opts)[0].explanation[0],/GitHub stars/);
+ const neg=E.profile([],[],{a:{repo,hidden:true,time:now}},['terminal'],now);
+ assert.equal(E.rank([candidate],neg,opts)[0].components.deliberate,0);
+ const cold=E.rank([candidate],E.profile([],[]),opts)[0];
+ assert.match(cold.explanation[0],/project age/);
+ assert.doesNotMatch(cold.explanation.join(' '),/you chose|your GitHub stars/i);
+});

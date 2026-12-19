@@ -77,6 +77,33 @@ const demo=output?require('./demo.cjs'):null;
  await wait('.welcome[hidden]');
  if(demo){await demo.record({page,wait,cdp,output});return;}
  await page.emulateMedia({reducedMotion:'reduce'});
+ await click('.repo-card:first-child button.why');
+ await wait('.repo-card:first-child .why[aria-expanded=true]');
+ assert.match(await html('.repo-card:first-child .explanation:not([hidden])'),/Why this recommendation.*(?:GitHub stars|your own projects|Matches your language|Starred by)/s);
+ await page.keyboard.press('Escape');
+ await wait('.repo-card:first-child .explanation[hidden]');
+ await page.keyboard.press('Enter');
+ await click('.repo-card:first-child .tune');
+ await wait('.settings:not([hidden]) select.variety:focus');
+ await page.keyboard.press('End');
+ await page.keyboard.press('Tab');
+ const saveNode=await wait('.settings .primary');
+ await cdp.send('DOM.scrollIntoViewIfNeeded',{nodeId:saveNode});
+ await click('.settings .primary');
+ await wait('.settings[hidden]');
+ await wait('.repo-card');
+ const options=await ctx.newPage();
+ await options.goto(new URL('/options.html',worker.url()).href);
+ await options.waitForFunction(()=>document.querySelector('#variety').value==='curious');
+ await options.selectOption('#variety','balanced');
+ await options.click('#profile button[type=submit]');
+ await options.getByText('Profile saved.',{exact:false}).waitFor();
+ await options.close();
+ await page.bringToFront();
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await page.reload();
+ await wait('.repo-card');
+ await report('Why this recommendation, keyboard dismissal, feed variety and advanced settings passed.');
  await page.keyboard.press('j');
  await wait('.repo-card:first-child .repo-title:focus');
  await page.keyboard.press('j');
@@ -149,7 +176,7 @@ const demo=output?require('./demo.cjs'):null;
      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
      const box=await page.locator('#starflow-root').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
      assert.ok(box.width&&box.scroll<=box.width+1,JSON.stringify({colorScheme,width,box}));
-     for(const sel of ['.nav-btn','.icon-btn','.control','.repo-card .saved','.repo-card .readme']){
+     for(const sel of ['.nav-btn','.icon-btn','.control','.repo-card .saved','.repo-card .readme','.repo-card button.why']){
        const {model}=await cdp.send('DOM.getBoxModel',{nodeId:await wait(sel)});
        assert.ok(model.height>=44,sel+' target too small at '+width);
      }

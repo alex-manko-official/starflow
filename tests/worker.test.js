@@ -356,3 +356,33 @@ test('mobile Firefox can load without optional APIs and never persists a token',
  assert.equal((await h.ask('openOptions')).ok,true);
  assert.equal(h.events.page,'moz-extension://test-id/options.html');
 });
+
+test('feed variety migrates old opt-outs, persists, validates input and invalidates prepared pages',async()=>{
+ for(const exploration of [true,false]){
+   const h=harness(undefined,true);
+   h.local.rcState={version:1,sourceLanguage:'en',settings:{exploration,username:'demo'}};
+   const state=(await h.ask('init',{detected:'demo'})).result;
+   assert.equal(state.settings.variety,exploration?'balanced':'focused');
+   const batch=(await h.ask('batch',{mode:'for-you'})).result;
+   assert.ok(batch.items.every(x=>x.explanation.length));
+   const ctx={mode:'for-you',exclude:batch.items.map(x=>x.repo.full_name)};
+   assert.equal((await h.ask('prepare',ctx)).result.ready,true);
+   await h.ask('settings',{settings:{variety:'curious'}});
+   assert.equal((await h.ask('batch',ctx)).result.prefetched,false);
+   await h.ask('settings',{settings:{variety:'__proto__'}});
+   const reopened=harness();reopened.local.rcState=h.local.rcState;
+   const cached=(await reopened.ask('init',{home:true,detected:'demo'})).result;
+   assert.equal(cached.settings.variety,'curious');
+   assert.ok(cached.cached.length&&cached.cached.every(x=>x.explanation.length));
+   assert.ok(!JSON.stringify(reopened.local).includes('explanation'));
+ }
+});
+test('chosen topics get search priority without additional first-page requests',async()=>{
+ const h=harness();
+ await h.ask('init',{detected:'demo'});
+ await h.ask('settings',{settings:{topics:['photography','biology']}});
+ await h.ask('batch',{mode:'for-you'});
+ const queries=h.requests.filter(x=>x.q);
+ assert.equal(queries.length,3);
+ assert.ok(queries.slice(0,2).every(r=>/topic:(photography|biology) /.test(r.q)));
+});
