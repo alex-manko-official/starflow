@@ -1,10 +1,10 @@
 # Firefox distribution
 
-Starflow 1.6.2 targets Firefox Desktop 140+. Use the [Mozilla-signed XPI](https://github.com/alex-manko-official/starflow/releases/download/v1.6.2/Starflow-1.6.2.xpi) for permanent installation. The ZIP is for development and submission to Mozilla. Do not rename the ZIP or disable signature enforcement.
+Starflow 1.6.3 targets Firefox Desktop 140+ and Firefox for Android 142+ on tablets and phones. Firefox for iOS and iPadOS does not support these extensions. The desktop and Android packages share an ID and a single listing. The same signed XPI can be downloaded from GitHub Releases. Never rename a ZIP to XPI or disable signature enforcement.
 
 ## Review notes
 
-The package contains readable JavaScript, CSS, HTML, and local icons. It uses no bundler, runtime CDN, remote executable code or telemetry. Python 3.10+ and the standard library are enough to rebuild both browser packages with `python3 package.py ../dist`. The Firefox variant uses an MV3 event page with a fixed add-on ID. The build script copies the listed files without transforming the JavaScript.
+The package contains readable JavaScript, CSS, HTML, and local icons. It uses no bundler, runtime CDN, remote executable code or telemetry. Python 3.10+ and the standard library are enough to rebuild all browser packages with `python3 package.py ../dist`. The Firefox variant uses an MV3 event page with a fixed add-on ID. The build script copies the listed files without transforming the JavaScript.
 
 1. Open a personal dashboard at https://github.com/ while signed in. Starflow replaces the central feed and preserves navigation and sidebars. Dashboard restores GitHub’s original content. Signed-out pages remain unchanged.
 2. Select topics or skip the picker. No token is needed. Use a public GitHub username in Feed settings to select a profile. No Starflow account or payment is required.
@@ -14,14 +14,22 @@ The package contains readable JavaScript, CSS, HTML, and local icons. It uses no
 
 The extension needs storage for profile and recommendation state, activeTab for the toolbar action, GitHub page access for Home integration and optional public repository detection, and api.github.com for GitHub REST requests. The [privacy policy](PRIVACY.md) describes all data flows. The required Firefox categories cover usernames and optional authentication, website metadata and discovery search terms. The optional browsing activity permission covers public repository visits. Ranking, reading hints and explicit feedback are processed locally.
 
-## Unlisted signing and update checks
+## How to ship an update
 
-Use [Mozilla Developer Hub](https://addons.mozilla.org/developers/) and select **On your own**. The self-distributed archive includes an HTTPS update manifest URL. Keep the same add-on ID and update URL in subsequent versions. Never commit signing credentials, API keys, session cookies or passwords. A listed build must omit the custom update URL and use Mozilla's update service.
+A push runs tests. It does not publish an extension. Never commit signing keys, credentials or session tokens.
 
-Run `web-ext lint --self-hosted --source-dir PATH_TO_EXTRACTED_FIREFOX_ZIP` before submission. The integrated browser test runs this validation on GitHub Actions. Supply this review guide and the privacy policy when requested. A first submission can require acceptance of the developer agreement by the account owner.
+1. Increase the version in `manifest.json`. Run `node --test tests/*.test.js` and `python3 package.py ../dist`. Keep the existing add-on ID. Check both desktop and touch layouts on GitHub Home before release.
+2. Open [Mozilla Developer Hub](https://addons.mozilla.org/developers/). Choose **Starflow → Manage Status & Versions → Upload a New Version → On this site**. Upload **Starflow-VERSION-Firefox-AMO.zip**. Check both Firefox and Firefox for Android. The listed build must omit the custom update URL.
+3. Attach the source and build instructions. Include the release commit, Linux, Python 3.10+ with zlib and the build command above. Verify a fresh build before submitting. Wait for approval and download the signed XPI. For a pending review, keep the previous signed release and update feed intact.
+4. From the matching source checkout run `python3 firefox_update.py PATH_TO_SIGNED_XPI ../channel --listed`. This checks the build inputs against the signed package and generates a byte-identical XPI copy with its SHA-256 digest in `updates.json`. Firefox verifies the actual signature.
+5. Attach the XPI and Chrome ZIP to the matching vVERSION release. Keep older builds available. Verify the public download and digest before committing the new `updates.json` at the repository root. Update installation links and check the raw URL after cache propagation. Test an upgrade in a clean Firefox profile.
 
-After Mozilla returns the signed package, use `python3 firefox_update.py PATH_TO_SIGNED_XPI ../channel`. The script rejects a ZIP missing Mozilla signature metadata or a payload that differs from the release. It emits the XPI and updates.json with its SHA-256 digest. Firefox verifies the actual signature. The update manifest is read from the public main branch at https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json. Only include published, signed builds.
+## How updates reach users
 
-Attach the generated Starflow-VERSION.xpi to the matching vVERSION release. Keep older builds available. Download the asset without credentials and verify the SHA-256 digest before committing the generated updates.json at the repository root. Check the raw URL after cache propagation. Test a version upgrade in a clean Firefox profile. If signing is pending, leave the last published update in place. The feed starts empty. See [Mozilla update guidance](https://extensionworkshop.com/documentation/manage/updating-your-extension/).
+The original 1.6.2 XPI checks [updates.json](https://raw.githubusercontent.com/alex-manko-official/starflow/main/updates.json). It can receive the signed catalog build via GitHub. From that version onward, Firefox uses Mozilla's update service even for a copy downloaded from GitHub. Users can disable automatic updates in the browser. Firefox checks periodically, so delivery is not instant.
 
-On pushes to the upstream main branch, the Firefox integration test downloads the XPI referenced by the committed feed without credentials. It verifies the release URL, digest, manifest version, update URL and ID, then asks Firefox to install it as a permanent extension in a disposable profile. Pull requests validate the manifest locally without installing a contributed binary.
+The plain Firefox ZIP with a custom update URL is retained for self-hosted testing. Only the AMO ZIP is intended for the public catalog. The Chrome ZIP is for manual installation. See [Mozilla update guidance](https://extensionworkshop.com/documentation/manage/updating-your-extension/).
+
+## Verification
+
+On pushes to upstream main, CI fetches the published XPI without credentials, verifies its release URL, digest, manifest version, update settings and ID, then installs it in a disposable Firefox profile. For 1.6.3 it also tests installation over the original signed 1.6.2 release. Pull requests check packaging without installing contributed binaries permanently. Touch emulation checks phone and tablet widths, both color schemes and opening a README. It does not replace testing on physical Android hardware.

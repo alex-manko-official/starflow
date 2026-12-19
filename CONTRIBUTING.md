@@ -64,9 +64,9 @@ Contributions are covered by the [MIT License](LICENSE).
 
 ## Build and test both browsers
 
-Run `python3 package.py ../dist` with Python 3.10+ to build both archives from the runtime allowlist. Firefox uses an MV3 background page that loads the engine first. To test it, follow [Install in Firefox](README.md#install-in-firefox).
+Run `python3 package.py ../dist` with Python 3.10+ to build the Chrome, Firefox self-hosted and Firefox AMO archives from the runtime allowlist. See [Firefox distribution](FIREFOX.md) for signing and update instructions. Firefox uses an MV3 background page that loads the engine first. For temporary desktop testing, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the Firefox AMO ZIP. Use a disposable profile.
 
-With Firefox and geckodriver on PATH, `python3 -B tests/firefox.py` temporarily installs the actual Firefox archive in a clean headless profile. Add `STARFLOW_LIVE=1` to check signed-out GitHub Home, then render sample dashboard markup in that disposable browser and check the worker and Dashboard switch. The live test may make public GitHub API calls. It needs no credentials. The Chromium suite runs this additional check on CI pushes and uses a mocked feed for deterministic interaction tests.
+With Firefox and geckodriver on PATH, `python3 -B tests/firefox.py` temporarily installs the Firefox AMO archive in a clean headless profile. Add `STARFLOW_LIVE=1` to check signed-out GitHub Home, then render sample dashboard markup in that disposable browser and check the worker and Dashboard switch. The live test may make public GitHub API calls. It needs no credentials. The Chromium suite runs this additional check on CI pushes and uses a mocked feed for deterministic interaction tests.
 
 For the version comparison, extract the previous engine and keep it outside the extension folder.
 

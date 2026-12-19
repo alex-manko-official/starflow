@@ -2,6 +2,12 @@
 
 Starflow helps people find a useful project during a visit to GitHub Home. Success means that people find projects they want to explore, save or use.
 
+## 1.6.3 · Phones and tablets
+
+- Support Firefox for Android 142+ alongside desktop Firefox 140+.
+- Make the filters, settings and README controls easier to use by touch.
+- Use one signed Firefox package for the public catalog and GitHub Releases.
+
 ## 1.6.2 · Open beta
 
 - Invite contributions through forks, issues and pull requests.
