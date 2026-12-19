@@ -2,7 +2,12 @@
 const ext=globalThis.browser||chrome;
 const $=id=>document.getElementById(id);
 async function request(type,extra={}){const ans=await ext.runtime.sendMessage({type,...extra});if(!ans?.ok)throw new Error(ans?.error||'Extension error');return ans.result;}
-function fill(s){$('exploration').checked=s.settings.exploration!==false;$('following').checked=!!s.settings.following;$('readingTime').checked=s.settings.readingTime!==false;$('username').value=s.settings.username;$('topics').value=s.settings.topics.join(', ');$('collaborative').checked=s.settings.collaborative;$('visits').checked=s.settings.visits;if('hasToken'in s)$('tokenState').textContent=s.hasToken?'Your token is active until your browser restarts.':'Using the public API without a token.';}
+function fill(s){
+ if(s.canStoreToken===false){
+   $('tokenForm').hidden=true;
+   $('tokenState').textContent='Session storage is unavailable. Using the public API without a token.';
+ }
+ $('exploration').checked=s.settings.exploration!==false;$('following').checked=!!s.settings.following;$('readingTime').checked=s.settings.readingTime!==false;$('username').value=s.settings.username;$('topics').value=s.settings.topics.join(', ');$('collaborative').checked=s.settings.collaborative;$('visits').checked=s.settings.visits;if(s.canStoreToken!==false&&'hasToken'in s)$('tokenState').textContent=s.hasToken?'Your token is active until your browser restarts.':'Using the public API without a token.';}
 async function run(button,fn){button.disabled=true;$('status').textContent='';try{await fn();}catch(e){$('status').textContent=e.message;}finally{button.disabled=false;}}
 request('options').then(fill).catch(e=>$('status').textContent=e.message);
 $('profile').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{

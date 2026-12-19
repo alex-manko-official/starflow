@@ -1,4 +1,4 @@
-"""Stage an unlisted Firefox update from the exact XPI returned by Mozilla.
+"""Stage a Firefox update from the exact XPI returned by Mozilla.
 
 Never edit a signed XPI. Signature metadata checks here guard against accidental
 ZIP substitution. Firefox itself verifies the cryptographic signature.
@@ -12,8 +12,8 @@ import tempfile
 from zipfile import ZipFile
 from package import build
 
-def stage(signed, dest):
-    with tempfile.TemporaryDirectory() as work, ZipFile(signed) as xpi, ZipFile(build(Path(work), True)) as original:
+def stage(signed, dest, *, listed=False):
+    with tempfile.TemporaryDirectory() as work, ZipFile(signed) as xpi, ZipFile(build(Path(work), True, listed=listed)) as original:
         names = xpi.namelist()
         if len(set(names)) != len(names) or xpi.testzip() is not None:
             raise ValueError('Malformed XPI')
@@ -42,6 +42,6 @@ def stage(signed, dest):
     print(release['update_link'], release['update_hash'])
 
 if __name__ == '__main__':
-    if len(sys.argv)!=3:
-        raise SystemExit('Usage: python3 firefox_update.py SIGNED.xpi OUTPUT_DIRECTORY')
-    stage(Path(sys.argv[1]), Path(sys.argv[2]))
+    if len(sys.argv) != 3 and not (len(sys.argv) == 4 and sys.argv[3] == '--listed'):
+        raise SystemExit('Usage: python3 firefox_update.py SIGNED.xpi OUTPUT_DIRECTORY [--listed]')
+    stage(Path(sys.argv[1]), Path(sys.argv[2]), listed=len(sys.argv) == 4)

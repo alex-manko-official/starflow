@@ -17,7 +17,8 @@ const get=async()=>{if(!data){let stored=(await ext.storage.local.get('rcState')
       data.pool={};data.queries={};data.notices=[];data.collabTime=0;data.needsExpand=true;
     }}return data;};
 const persist=async()=>{await ext.storage.local.set({rcState:data});};
-const token=async()=>String((await ext.storage.session.get('rcToken')).rcToken||'');
+// Never fall back to persistent storage when a mobile browser lacks session storage.
+const token=async()=>ext.storage.session?String((await ext.storage.session.get('rcToken')).rcToken||''):'';
 const username=(s)=>typeof s==='string'&&/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(s.trim())?s.trim().toLowerCase():'';
 function topics(value){return [...new Set((Array.isArray(value)?value: String(value||'').split(/[\s,]+/)).map(t=>String(t).trim().toLowerCase()).filter(t=>/^[a-z0-9][a-z0-9-]{0,49}$/.test(t)))].slice(0,12);}
 function date(days){return new Date(Date.now()-days*DAY).toISOString().slice(0,10);}
@@ -450,19 +451,23 @@ async function handle(msg,sender){
       try{const r=data.pool[k]?.repo||E.normalize(await api('/repos/'+name.split('/').map(encodeURIComponent).join('/')));if(r&&!r.private){const f=data.feedback[k]||{repo:r};f.preferenceTime??=f.time||Date.now();f.visited=true;f.time=f.activityTime=Date.now();data.feedback[k]=f;}}catch{}
       return {};
     }
-    case 'options':if(fromOptions)return {...stats(),hasToken:!!await token()};break;
+    case 'options':if(fromOptions)return {...stats(),hasToken:!!await token(),canStoreToken:!!ext.storage.session};break;
     case 'token':if(fromOptions){
       const t=String(msg.token||'').trim();if(t.length>512)throw new Error('Invalid token.');
+      if(t&&!ext.storage.session)throw new Error('Session storage is unavailable. Use Starflow without a token.');
       if(t){const res=await fetch(API+'/user',{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+t},credentials:'omit',redirect:'error',signal:AbortSignal.timeout(12000)});if(!res.ok)throw new Error('GitHub rejected the token ('+res.status+').');await ext.storage.session.set({rcToken:t});}
-      else await ext.storage.session.remove('rcToken');
+      else await ext.storage.session?.remove('rcToken');
       data.rate={};data.profile.time=0;return {...stats(),hasToken:!!t};
     }break;
     case 'reset':if(fromOptions){const s=data.settings;data=fresh();previews.clear();data.settings=s;return stats();}break;
-    case 'openOptions':await ext.runtime.openOptionsPage();return {};
+    case 'openOptions':
+      try{await ext.runtime.openOptionsPage();}
+      catch{await ext.tabs.create({url:ext.runtime.getURL('options.html')});}
+      return {};
   }
   throw new Error('Unknown command.');
 }
-if(firefox)ext.permissions.onRemoved.addListener(removed=>{
+if(firefox)ext.permissions?.onRemoved?.addListener(removed=>{
   if(!removed.data_collection?.includes('browsingActivity'))return;
   queue=queue.then(async()=>{await get();data.settings.visits=false;dropPrepared();await persist();}).catch(()=>{});
 });
@@ -471,7 +476,7 @@ ext.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   queue=queue.then(async()=>{try{const result=await handle(message,sender);if(message.type!=='prepare')await persist();sendResponse({ok:true,result});}catch(e){try{if(data)await persist();}catch{}sendResponse({ok:false,error:errorMessage(e)});}});
   return true;
 });
-ext.action.onClicked.addListener(async tab=>{
+ext.action?.onClicked?.addListener(async tab=>{
   const home='https://github.com/';
   if(tab.url && /^https:\/\/github\.com\/(dashboard\/?)?([?#].*)?$/.test(tab.url)){
     try{

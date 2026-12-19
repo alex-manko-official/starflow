@@ -1,6 +1,6 @@
 # Starflow privacy policy
 
-Effective December 19, 2026 · Chrome and Firefox desktop
+Effective December 19, 2026 · Chrome desktop, Firefox desktop and Firefox for Android
 
 Starflow recommends public repositories on GitHub Home. Ranking runs inside your browser. The extension has no Starflow account, analytics endpoint, advertising service or data broker. The developer does not receive your profile, browsing history, token, feedback or reading time.
 
