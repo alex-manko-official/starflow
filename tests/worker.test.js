@@ -5,13 +5,20 @@ const vm=require('node:vm');
 const path=require('node:path');
 const src=path.resolve(__dirname,'..');
 function mockRepo(name,i=0,over={}){return {id:name,full_name:name,language:i%2?'Rust':'Python',topics:i%2?['cli','terminal']:['ml','automation'],description:'Developer workflow tools and automation',stargazers_count:50+i,created_at:new Date(Date.now()-40*864e5).toISOString(),pushed_at:new Date().toISOString(),...over};}
-function harness(override,firefox=false){
+function harness(override,firefox=false,compact=false){
  const local={},session={},requests=[],events={};let responseError=0;
  const storage=state=>({get:async k=>({[k]:structuredClone(state[k])}),set:async o=>Object.assign(state,structuredClone(o)),remove:async k=>delete state[k],setAccessLevel:async()=>{}});
  const chrome={storage:{local:storage(local),session:storage(session)},runtime:{id:'test-id',getURL:s=>'chrome-extension://test-id/'+s,onMessage:{addListener:fn=>events.message=fn},onInstalled:{addListener:fn=>events.installed=fn},openOptionsPage:async()=>{}},action:{onClicked:{addListener:fn=>events.action=fn}},tabs:{}};
  if(firefox){
    chrome.runtime.getURL=s=>'moz-extension://test-id/'+s;
    chrome.permissions={getAll:async()=>({data_collection:events.consent?['browsingActivity']:[]}),onRemoved:{addListener:fn=>events.revoke=fn}};
+ }
+ if(compact){
+   delete chrome.storage.session;
+   delete chrome.action;
+   delete chrome.permissions.onRemoved;
+   delete chrome.runtime.openOptionsPage;
+   chrome.tabs.create=async ({url})=>{events.page=url};
  }
  const fetch=async (input,opts)=>{
    const u=new URL(String(input)),p=u.pathname,page=Number(u.searchParams.get('page')||1);requests.push({p,q:u.searchParams.get('q'),page,accept:opts.headers.Accept,auth:opts.headers.Authorization});
@@ -35,7 +42,7 @@ function harness(override,firefox=false){
  const context=vm.createContext({atob,TextDecoder,chrome,fetch,URL,AbortSignal,Response,console,structuredClone,setTimeout,clearTimeout});
  context.importScripts=(file)=>vm.runInContext(fs.readFileSync(path.join(src,file),'utf8'),context);
  vm.runInContext(fs.readFileSync(path.join(src,'background.js'),'utf8'),context);
- const ask=(type,extra={},options=false)=>new Promise(resolve=>events.message({type,...extra},{id:'test-id',url:options?'chrome-extension://test-id/options.html':'https://github.com/'},r=>resolve(structuredClone(r))));
+ const ask=(type,extra={},options=false)=>new Promise(resolve=>events.message({type,...extra},{id:'test-id',url:options?chrome.runtime.getURL('options.html'):'https://github.com/'},r=>resolve(structuredClone(r))));
  return {ask,requests,local,session,events,fail:code=>responseError=code};
 }
 test('profile, multi-source retrieval, collaborative candidate, pagination, local feedback and saved view',async()=>{
@@ -337,4 +344,15 @@ test('Firefox visit lookup requires optional permission and stops on revocation'
  h.events.consent=false;h.events.revoke({data_collection:['browsingActivity']});
  await h.ask('visit',{repo:'org/another'});assert.equal(h.requests.length,1);
  assert.equal(h.local.rcState.settings.visits,false);
+});
+
+test('mobile Firefox can load without optional APIs and never persists a token',async()=>{
+ const h=harness(null,true,true);
+ assert.equal((await h.ask('init',{detected:'demo'})).ok,true);
+ assert.ok((await h.ask('batch',{mode:'for-you'})).result.items.length);
+ assert.equal((await h.ask('options',{},true)).result.canStoreToken,false);
+ assert.equal((await h.ask('token',{token:'sample'},true)).ok,false);
+ assert.ok(!JSON.stringify(h.local).includes('sample'));
+ assert.equal((await h.ask('openOptions')).ok,true);
+ assert.equal(h.events.page,'moz-extension://test-id/options.html');
 });

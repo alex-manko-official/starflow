@@ -135,20 +135,36 @@ const demo=output?require('./demo.cjs'):null;
  await mode('trending');
  await wait('.repo-card');
  assert.match(await html('.feed'),/Star pace since launch/);
+ await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+ assert.ok(await page.evaluate(()=>matchMedia('(any-pointer:coarse)').matches));
  for(const colorScheme of ['light','dark']){
    await page.emulateMedia({colorScheme,reducedMotion:'reduce'});
    await page.evaluate(theme=>{
      document.documentElement.style.setProperty('--bgColor-default',theme==='dark'?'#0d1117':'#ffffff');
      document.documentElement.style.setProperty('--fgColor-default',theme==='dark'?'#e6edf3':'#1f2328');
    },colorScheme);
-   for(const width of [320,375,644]){
+   for(const width of [320,375,600,768,1024]){
      await page.setViewportSize({width,height:840});
+     await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
      const box=await page.locator('#starflow-root').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
      assert.ok(box.width&&box.scroll<=box.width+1,JSON.stringify({colorScheme,width,box}));
+     for(const sel of ['.nav-btn','.icon-btn','.control','.repo-card .saved','.repo-card .readme']){
+       const {model}=await cdp.send('DOM.getBoxModel',{nodeId:await wait(sel)});
+       assert.ok(model.height>=44,sel+' target too small at '+width);
+     }
    }
  }
- await report('Chromium passed the dashboard fixture at 320, 375 and 644 px in both themes.');
+ await page.setViewportSize({width:375,height:844});
+ const readmeNode=await wait('.repo-card:first-child .readme');
+ await cdp.send('DOM.scrollIntoViewIfNeeded',{nodeId:readmeNode});
+ const tapBox=(await cdp.send('DOM.getBoxModel',{nodeId:readmeNode})).model.border;
+ const point={x:(tapBox[0]+tapBox[4])/2,y:(tapBox[1]+tapBox[5])/2};
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await wait('.markdown-body h2');
+ await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await report('Touch emulation passed at 320, 375, 600, 768 and 1024 px in both themes. A tap opened the README.');
  if(live){
    await ctx.unroute('https://github.com/**');
    await page.goto('https://github.com/',{waitUntil:'domcontentloaded',timeout:45000});

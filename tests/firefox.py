@@ -39,6 +39,14 @@ def check_channel(archive):
     with ZipFile(archive) as package:
         gecko = json.loads(package.read('manifest.json'))['browser_specific_settings']['gecko']
         assert gecko['id'] == ADDON_ID and gecko['update_url'] == UPDATE_URL
+        manifest = json.loads(package.read('manifest.json'))
+        assert manifest['browser_specific_settings']['gecko_android']['strict_min_version'] == '142.0'
+        assert manifest['options_ui'] == {'page': 'options.html', 'open_in_tab': True}
+        del manifest['browser_specific_settings']['gecko']['update_url']
+        with ZipFile(build(archive.parent, True, listed=True)) as listed:
+            assert json.loads(listed.read('manifest.json')) == manifest
+            assert listed.namelist() == package.namelist()
+            assert all(listed.read(n) == package.read(n) for n in package.namelist() if n != 'manifest.json')
     feed = json.loads((ROOT / 'updates.json').read_text())
     assert set(feed['addons']) == {ADDON_ID}
     updates = feed['addons'][ADDON_ID]['updates']
@@ -75,7 +83,7 @@ def check_channel(archive):
         manifest = json.loads(xpi.read('manifest.json'))
         assert manifest['version'] == version
         assert manifest['browser_specific_settings']['gecko']['id'] == ADDON_ID
-        assert manifest['browser_specific_settings']['gecko']['update_url'] == UPDATE_URL
+        assert manifest['browser_specific_settings']['gecko'].get('update_url') in (None, UPDATE_URL)
     return signed
 
 
